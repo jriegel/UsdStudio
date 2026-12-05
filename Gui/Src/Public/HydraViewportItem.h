@@ -41,10 +41,15 @@ public:
     bool converged() const { return _converged; }
 
     Q_INVOKABLE void setRendererId(const QString& rendererId);
+    // Camera navigation (see HydraCameraController for the Unreal-style
+    // mouse model); deltas in device pixels, speed from the wheel.
     Q_INVOKABLE void frameView();
-    Q_INVOKABLE void orbit(double dx, double dy);
+    Q_INVOKABLE void rotateAndDolly(double dx, double dy, double speed);
     Q_INVOKABLE void pan(double dx, double dy);
     Q_INVOKABLE void dolly(double factor);
+    Q_INVOKABLE void fly(double dx, double dy, double speed);
+    // WASD/QE flight while RMB is held (fwd/strafe/up in [-1,1] steps).
+    Q_INVOKABLE void flyMove(double fwd, double strafe, double up, double speed);
 
     // Wired from C++ (HydraViewerWindow) after QML instantiation.
     void setDocument(Document* document) { _document = document; update(); }

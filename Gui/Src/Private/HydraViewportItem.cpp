@@ -51,9 +51,9 @@ void HydraViewportItem::frameView()
     update();
 }
 
-void HydraViewportItem::orbit(double dx, double dy)
+void HydraViewportItem::rotateAndDolly(double dx, double dy, double speed)
 {
-    _camera.orbit(dx, dy);
+    _camera.rotateAndDolly(dx, dy, speed);
     update();
 }
 
@@ -66,6 +66,18 @@ void HydraViewportItem::pan(double dx, double dy)
 void HydraViewportItem::dolly(double factor)
 {
     _camera.dolly(factor);
+    update();
+}
+
+void HydraViewportItem::fly(double dx, double dy, double speed)
+{
+    _camera.fly(dx, dy, speed);
+    update();
+}
+
+void HydraViewportItem::flyMove(double fwd, double strafe, double up, double speed)
+{
+    _camera.flyMove(fwd, strafe, up, speed);
     update();
 }
 

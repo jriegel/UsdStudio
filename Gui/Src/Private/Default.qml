@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import UsdStudio 1.0
+import "."
 
 // Central 3D viewer of the main window (loaded into the QQuickWidget).
 // The Hydra viewport fills the whole area; any Qt Quick UI (buttons, combos,
@@ -13,27 +14,12 @@ Item {
         id: viewport
         anchors.fill: parent
 
-        // Camera navigation for the whole viewport area.
-        MouseArea {
+        // Camera navigation for the whole viewport area (Unreal-style:
+        // LMB turn/dolly + click select, MMB pan, RMB fly + WASD/QE +
+        // context menu).
+        ViewportNavigation {
             anchors.fill: parent
-            acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
-            property point lastPt
-            onPressed: lastPt = Qt.point(mouse.x, mouse.y)
-            onPositionChanged: {
-                if (!pressed)
-                    return
-                const dx = mouse.x - lastPt.x
-                const dy = mouse.y - lastPt.y
-                if (mouse.button === Qt.LeftButton)
-                    viewport.orbit(dx, -dy)
-                else
-                    viewport.pan(dx, dy)
-                lastPt = Qt.point(mouse.x, mouse.y)
-            }
-            onWheel: (wheel) => {
-                viewport.dolly(wheel.angleDelta.y > 0 ? 1 / 1.15 : 1.15)
-                wheel.accepted = true
-            }
+            viewportItem: viewport
         }
     }
 
@@ -96,7 +82,7 @@ Item {
         anchors.bottom: parent.bottom
         anchors.bottomMargin: 4
         anchors.horizontalCenter: parent.horizontalCenter
-        text: qsTr("LMB orbit   MMB/RMB pan   wheel dolly   F frame")
+        text: qsTr("LMB turn/dolly (wheel = speed)   MMB pan   RMB fly (hold + WASD, Q/E up/down)   RMB click menu   wheel dolly   F frame")
         color: "#888888"
         font.pixelSize: 10
     }

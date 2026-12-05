@@ -102,6 +102,38 @@ if(WIN32)
   )
 endif()
 
+# HydraCameraController: UE5-style navigation math (Z-up upright camera,
+# rotate/dolly, pan, fly, wheel dolly). Headless.
+add_executable( CameraNavigationTests
+	CameraNavigationTests.cpp
+)
+
+set_property(TARGET CameraNavigationTests PROPERTY CXX_STANDARD 20)
+
+target_link_libraries(CameraNavigationTests PRIVATE
+	UsdStudioGuiLib
+	UsdStudioAppLib
+	Qt6::Core
+	Qt6::Gui
+	Qt6::Quick
+)
+
+set_target_properties(CameraNavigationTests  PROPERTIES
+          ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib"
+          LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib"
+          RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
+          )
+
+add_test(NAME CameraNavigationTests COMMAND CameraNavigationTests)
+
+if(WIN32)
+  add_custom_command(TARGET CameraNavigationTests POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+      $<TARGET_RUNTIME_DLLS:CameraNavigationTests> $<TARGET_FILE_DIR:CameraNavigationTests>
+    COMMAND_EXPAND_LISTS
+  )
+endif()
+
 # CliServer: named-pipe remote control, request framing, shared undo history.
 add_executable( CliServerTests
 	CliServerTests.cpp

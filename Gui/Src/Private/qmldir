@@ -1,0 +1,3 @@
+# Module for QML files living in the qrc:/ root (imported relatively by
+# Default.qml and Viewer.qml).
+ViewportNavigation 1.0 ViewportNavigation.qml

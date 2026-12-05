@@ -3,6 +3,7 @@
 #include "pxr/base/gf/bbox3d.h"
 #include "pxr/base/gf/matrix4d.h"
 #include "pxr/base/gf/rotation.h"
+#include "pxr/base/gf/vec3d.h"
 #include "pxr/base/tf/token.h"
 #include "pxr/usd/usd/timeCode.h"
 #include "pxr/usd/usdGeom/bboxCache.h"
@@ -13,14 +14,8 @@
 namespace
 {
 constexpr double kPitchLimit = 89.0;
-
-// GfRotation has no vector-rotate member; go through the matrix.
-GfVec3d xform(const GfRotation& rot, const GfVec3d& v)
-{
-    GfMatrix4d m(1.0);
-    m.SetRotate(rot);
-    return m.TransformDir(v);
-}
+constexpr double kLookRate = 0.25;       // degrees of view rotation per pixel
+constexpr double kDollyPerPixel = 0.004; // exp() dolly exponent per pixel
 }
 
 void HydraCameraController::setViewportSize(double width, double height)
@@ -29,27 +24,94 @@ void HydraCameraController::setViewportSize(double width, double height)
     _height = std::max(1.0, height);
 }
 
-void HydraCameraController::orbit(double dx, double dy)
+GfRotation HydraCameraController::cameraRotation() const
 {
-    _yaw += dx * 0.25;
-    _pitch = std::clamp(_pitch + dy * 0.25, -kPitchLimit, kPitchLimit);
+    const GfRotation tilt(GfVec3d(1, 0, 0), 90.0);
+    const GfRotation pitch(GfVec3d(1, 0, 0), _pitch);
+    const GfRotation yaw(GfVec3d(0, 0, 1), _yaw);
+    return tilt * pitch * yaw;
+}
+
+GfMatrix4d HydraCameraController::cameraToWorld() const
+{
+    GfMatrix4d m(1.0);
+    m.SetRotate(cameraRotation());
+    return m;
+}
+
+GfVec3d HydraCameraController::forward() const
+{
+    return -cameraToWorld().TransformDir(GfVec3d(0, 0, 1)).GetNormalized();
+}
+
+double HydraCameraController::unitsPerPixel() const
+{
+    // Scaling with distance keeps the grab-the-scene feel resolution and
+    // zoom independent.
+    return 2.0 * std::tan(_fov * M_PI / 360.0) * _distance / _height;
+}
+
+void HydraCameraController::rotateView(double dYaw, double dPitch)
+{
+    // Head-turn: the eye stays exactly where it is and only the view
+    // direction changes. The target is re-derived so it always sits
+    // _distance ahead of the eye along the (new) view axis. Orbiting the
+    // target instead would make the scene appear to turn like a piece on
+    // a lazy Susan - turning the head is what the user expects.
+    const GfVec3d e = eye();
+    _yaw += dYaw;
+    _pitch = std::clamp(_pitch + dPitch, -kPitchLimit, kPitchLimit);
+    _target = e - cameraToWorld().TransformDir(GfVec3d(0, 0, 1)) * _distance;
+}
+
+void HydraCameraController::rotateAndDolly(double dx, double dy, double speed)
+{
+    // Mouse right turns the view right (clockwise seen from +Z); the eye
+    // does not move. Mouse up dollies toward what the camera looks at,
+    // mouse up = forward.
+    rotateView(-dx * kLookRate, 0.0);
+    const double s = std::max(0.05, std::max(0.0, speed));
+    _distance = std::clamp(_distance * std::exp(dy * kDollyPerPixel * s), 1e-3, 1e6);
 }
 
 void HydraCameraController::pan(double dx, double dy)
 {
-    // Move the target in the camera's local XY plane, scaled with distance
-    // so the grab-the-scene feel is resolution and zoom independent.
-    const double unitsPerPixel = 2.0 * std::tan(_fov * M_PI / 360.0) * _distance / _height;
-    const GfRotation rot(GfVec3d(1, 0, 0), _pitch);
-    const GfRotation yaw(GfVec3d(0, 1, 0), _yaw);
-    const GfVec3d right = xform(yaw, GfVec3d(1, 0, 0));
-    const GfVec3d up = xform(yaw, xform(rot, GfVec3d(0, 1, 0)));
-    _target += right * (-dx * unitsPerPixel) + up * (dy * unitsPerPixel);
+    // Move the target in the camera's local XY plane; the scene appears to
+    // follow the cursor.
+    const GfMatrix4d camToWorld = cameraToWorld();
+    const GfVec3d right = camToWorld.TransformDir(GfVec3d(1, 0, 0));
+    const GfVec3d up = camToWorld.TransformDir(GfVec3d(0, 1, 0));
+    const double upp = unitsPerPixel();
+    _target += right * (-dx * upp) + up * (dy * upp);
+}
+
+void HydraCameraController::fly(double dx, double dy, double speed)
+{
+    // Look toward the motion: the view turns about the eye itself (head
+    // turn), mouse right looks right, mouse up raises the view direction
+    // (pitch increases because negative pitch means the eye looks down).
+    rotateView(-dx * kLookRate, -dy * kLookRate);
+
+    // ... and fly along the (new) view direction: mouse up flies forward.
+    // Translating the target carries the eye with it (orientation fixed).
+    const double s = std::max(0.05, std::max(0.0, speed));
+    _target += forward() * (-dy * unitsPerPixel() * s);
 }
 
 void HydraCameraController::dolly(double factor)
 {
     _distance = std::clamp(_distance * factor, 1e-3, 1e6);
+}
+
+void HydraCameraController::flyMove(double fwd, double strafe, double up, double speed)
+{
+    // One "tick" of the held-key repeat: scale with distance so the speed
+    // feels the same at every zoom level (a few percent of the screen
+    // height per tick at 60 Hz).
+    const double step = unitsPerPixel() * _height * 0.005 * std::max(0.0, speed);
+    const GfVec3d right = cameraToWorld().TransformDir(GfVec3d(1, 0, 0));
+    _target += forward() * (fwd * step) + right * (strafe * step)
+             + GfVec3d(0, 0, 1) * (up * step);
 }
 
 void HydraCameraController::fitToStage(const UsdStageRefPtr& stage, double time)
@@ -83,11 +145,8 @@ void HydraCameraController::setFieldOfView(double degrees)
 
 GfVec3d HydraCameraController::eye() const
 {
-    // Start from the default frustum orientation (eye on +Z, looking -Z),
-    // pitch about the local X axis first, then yaw about world +Y.
-    const GfRotation pitchRot(GfVec3d(1, 0, 0), _pitch);
-    const GfRotation yawRot(GfVec3d(0, 1, 0), _yaw);
-    return _target + xform(yawRot, xform(pitchRot, GfVec3d(0, 0, 1))) * _distance;
+    // The camera frame's +Z axis points from the target to the eye.
+    return _target + cameraToWorld().TransformDir(GfVec3d(0, 0, 1)) * _distance;
 }
 
 GfFrustum HydraCameraController::frustum() const
@@ -95,7 +154,7 @@ GfFrustum HydraCameraController::frustum() const
     GfFrustum f;
     f.SetProjectionType(GfFrustum::Perspective);
     f.SetPosition(eye());
-    f.SetRotation(GfRotation(GfVec3d(1, 0, 0), _pitch) * GfRotation(GfVec3d(0, 1, 0), _yaw));
+    f.SetRotation(cameraRotation());
 
     // GfFrustum's perspective window is specified at the fixed reference
     // plane z=1 (fov = 2*atan(halfTan)), NOT at the view distance - scaling

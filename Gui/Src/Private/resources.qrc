@@ -19,5 +19,7 @@
         <file alias="stylesheet.qss">Resources/darkorange.stylesheet</file>
         <file>Default.qml</file>
         <file>Viewer.qml</file>
+        <file>ViewportNavigation.qml</file>
+        <file>qmldir</file>
     </qresource>
 </RCC>

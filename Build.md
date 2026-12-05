@@ -81,8 +81,10 @@ covers the JSON CLI contract (envelope, flags, exit codes, batch mode) against
 the same data; `UsdStudioGuiTests`
 covers the Qt `QUndoStack` bridge; `UsdStageModelTests` covers the lazy
 `UsdStageModel` behind the Scene Graph dock (chunked `fetchMore`, path/index
-lookups, filtering and `UsdNotice` refresh) and also uses `Data\Kitchen_set`.
-All four need the Release configuration built first.
+lookups, filtering and `UsdNotice` refresh) and also uses `Data\Kitchen_set`;
+`CameraNavigationTests` covers the Unreal-style camera model in
+`HydraCameraController` (upright Z-up camera, rotate/dolly, pan, fly, wheel
+dolly). All of these need the Release configuration built first.
 
 The OpenUSD build installed by `ThirdParty\BuildUsd.bat` includes OpenSubdiv.
 CMake uses its OpenSubdiv and TBB package configurations from that installation
