@@ -65,7 +65,13 @@ installed `usd_hgiVulkan` import up automatically when present. The Qt6
 vcpkg manifest enables the `qtbase` `vulkan` feature for QRhi.
 
 Building `UsdStudio` also deploys its Qt runtime and linked OpenUSD DLLs and
-plugin metadata next to the executable.
+plugin metadata next to the executable. Renderer plugins are loaded at runtime
+with `dlopen`, so their own third-party dependencies are not covered by
+`TARGET_RUNTIME_DLLS`; the `Gui/Main/CMakeLists.txt` post-build step copies
+them explicitly (currently `embree*.dll` and `tbbmalloc*.dll` for `hdEmbree`).
+If a plugin DLL cannot resolve an import, the plug system reports
+`Failed to load plugin '<name>'` and the renderer silently disappears from the
+viewer's renderer list.
 
 ### Running the tests
 

@@ -54,10 +54,11 @@ Window {
         anchors.top: hud.bottom
         anchors.topMargin: 4
         anchors.horizontalCenter: parent.horizontalCenter
-        text: viewport.rendererName +
+        text: (viewport.rendererWarning.length > 0 ? viewport.rendererWarning + "   " : "") +
+              viewport.rendererName +
               (viewport.converged ? qsTr(" — converged") : qsTr(" — rendering…")) +
               qsTr("   (LMB rotate/dolly, MMB pan, RMB fly, RMB click menu, wheel dolly, F frame)")
-        color: "#c8c8c8"
+        color: viewport.rendererWarning.length > 0 ? "#e07050" : "#c8c8c8"
         font.pixelSize: 11
     }
 }

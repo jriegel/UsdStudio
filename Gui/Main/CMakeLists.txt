@@ -38,6 +38,12 @@ target_link_libraries(UsdStudio
 
 if(WIN32)
   file(GLOB OPENUSD_PLUGIN_DLLS "${OPENUSD_ROOT}/lib/usd_*.dll")
+  # Plugin DLLs are dlopen'ed by the plug system, so their own third-party
+  # dependencies are invisible to $<TARGET_RUNTIME_DLLS>. Those live in the
+  # OpenUSD bin dir (embree4.dll for hdEmbree, the TBB malloc helpers, ...).
+  file(GLOB OPENUSD_PLUGIN_DEP_DLLS
+    "${OPENUSD_ROOT}/bin/embree*.dll"
+    "${OPENUSD_ROOT}/bin/tbbmalloc*.dll")
   add_custom_command(TARGET UsdStudio POST_BUILD
     COMMAND $<TARGET_FILE:Qt6::windeployqt>
       $<IF:$<CONFIG:Debug>,--debug,--release>
@@ -53,6 +59,11 @@ if(WIN32)
     # their LibraryPath relative to the copied plugin tree under usd/.
     COMMAND ${CMAKE_COMMAND} -E copy_if_different
       ${OPENUSD_PLUGIN_DLLS} "$<TARGET_FILE_DIR:UsdStudio>"
+    # Third-party DLLs pulled in by the plugin DLLs (embree4.dll for hdEmbree).
+    # Without them Windows refuses to load the plugin and Hydra reports
+    # "No renderer plugins found!".
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+      ${OPENUSD_PLUGIN_DEP_DLLS} "$<TARGET_FILE_DIR:UsdStudio>"
     COMMAND ${CMAKE_COMMAND} -E copy_directory
       "${OPENUSD_ROOT}/plugin/usd" "$<TARGET_FILE_DIR:UsdStudio>/../plugin/usd"
     COMMAND_EXPAND_LISTS

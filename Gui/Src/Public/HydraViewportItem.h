@@ -21,6 +21,7 @@ class HydraViewportItem : public QQuickRhiItem
     Q_PROPERTY(QStringList rendererIds READ rendererIds CONSTANT)
     Q_PROPERTY(QStringList rendererNames READ rendererNames CONSTANT)
     Q_PROPERTY(QString rendererName READ rendererName NOTIFY rendererChanged)
+    Q_PROPERTY(QString rendererWarning READ rendererWarning NOTIFY rendererWarningChanged)
     Q_PROPERTY(bool converged READ converged NOTIFY convergedChanged)
 
 public:
@@ -37,6 +38,9 @@ public:
     QStringList rendererIds() const;
     QStringList rendererNames() const;
     QString rendererName() const { return _rendererName; }
+    // Non-empty when the selected renderer could not be created and the
+    // viewport is drawing with a fallback instead.
+    QString rendererWarning() const { return _rendererWarning; }
     Q_INVOKABLE QString currentRendererId() const { return _rendererId; }
     bool converged() const { return _converged; }
 
@@ -63,6 +67,7 @@ public:
 
 Q_SIGNALS:
     void rendererChanged();
+    void rendererWarningChanged();
     void convergedChanged();
 
 protected:
@@ -71,12 +76,14 @@ protected:
 private:
     // Invoked (queued) from the render thread.
     Q_INVOKABLE void setConverged(bool converged);
+    Q_INVOKABLE void setRendererWarning(const QString& text);
 
     Document* _document = nullptr;
     HydraCameraController _camera;
     pxr::UsdStageRefPtr _lastStage;   // for auto-framing when the stage changes
     QString _rendererId;      // empty = registry default (Storm)
     QString _rendererName;
+    QString _rendererWarning;
     bool _converged = false;
 };
 

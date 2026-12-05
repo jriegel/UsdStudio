@@ -48,6 +48,12 @@ public:
 
 private:
     bool ensureEngine();
+    // Returns the cached/created engine for one plugin id, or nullptr when the
+    // plugin could not be loaded or does not support the current Hgi.
+    UsdImagingGLEngine* engineFor(const std::string& rendererId);
+    // Pushes a one-line explanation of a failed renderer selection to the
+    // GUI thread (HydraViewportItem::setRendererWarning).
+    void reportRendererFailure();
     void ensureTexture(const GfVec2i& size, QRhiRenderPassDescriptor* targetRP);
 
     HydraViewportItem* _item;
@@ -55,6 +61,12 @@ private:
     // GUI-thread snapshot (synchronize) consumed on the render thread.
     HydraViewportItem::SyncState _state;
     std::string _activeRendererId;
+    // Plugin id whose engine could not be created (plugin DLL or one of its
+    // dependencies missing, or the plugin rejecting the current Hgi). While
+    // this selection stays active, render() draws with Storm instead of a
+    // blank viewport and the item shows a warning. Cleared whenever the
+    // selection or the bound stage changes, so a retry is possible.
+    std::string _failedRendererId;
     bool _stateDirty = true;
     GfVec2i _renderBufferSize{0, 0};   // Storm buffer size last requested
 

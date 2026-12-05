@@ -65,9 +65,11 @@ Item {
 
             Text {
                 anchors.verticalCenter: parent.verticalCenter
-                text: viewport.rendererName +
-                      (viewport.converged ? qsTr(" — converged") : qsTr(" — rendering…"))
-                color: "#c8c8c8"
+                text: viewport.rendererWarning.length > 0
+                      ? viewport.rendererWarning
+                      : viewport.rendererName +
+                        (viewport.converged ? qsTr(" — converged") : qsTr(" — rendering…"))
+                color: viewport.rendererWarning.length > 0 ? "#e07050" : "#c8c8c8"
                 font.pixelSize: 11
             }
             Rectangle {

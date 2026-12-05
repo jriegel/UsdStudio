@@ -41,6 +41,11 @@ void HydraViewportItem::setRendererId(const QString& rendererId)
     _rendererId = rendererId;
     _rendererName = QString::fromStdString(
         UsdImagingGLEngine::GetRendererDisplayName(TfToken(rendererId.toStdString())));
+    // A new selection invalidates any failure reported for the previous one.
+    if (!_rendererWarning.isEmpty()) {
+        _rendererWarning.clear();
+        Q_EMIT rendererWarningChanged();
+    }
     Q_EMIT rendererChanged();
     update();
 }
@@ -105,6 +110,14 @@ void HydraViewportItem::setConverged(bool converged)
         return;
     _converged = converged;
     Q_EMIT convergedChanged();
+}
+
+void HydraViewportItem::setRendererWarning(const QString& text)
+{
+    if (_rendererWarning == text)
+        return;
+    _rendererWarning = text;
+    Q_EMIT rendererWarningChanged();
 }
 
 QQuickRhiItemRenderer* HydraViewportItem::createRenderer()
