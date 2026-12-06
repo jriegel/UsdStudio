@@ -6,6 +6,7 @@
 // pure value type over OpenUSD Gf math.
 
 #include <HydraCameraController.h>
+#include <HydraDefaultLight.h>
 #include <HydraViewportItem.h>
 
 #include "pxr/base/gf/matrix4d.h"
@@ -152,6 +153,49 @@ void runQmlSmokeChecks()
         check(ok, std::string("QML loads cleanly: ") + src
             + (detail.isEmpty() ? "" : (" -> " + detail.toStdString())));
     }
+}
+
+// The viewer's default light rig must satisfy both shipped renderers: Storm
+// shades from the position (a point light), hdEmbree from the transform's +Z
+// axis, which has to point from the scene toward the light.
+void checkDefaultLightRig()
+{
+    HydraCameraController cam;
+    cam.setViewportSize(800, 600);
+    const GfMatrix4d view = cam.viewMatrix();
+    const double dist = cam.distance();
+
+    const HydraDefaultLightRig rig = MakeDefaultLightRig(view, dist);
+    const GfMatrix4d c2w = view.GetInverse();
+    const GfVec3d eye = c2w.ExtractTranslation();
+    const GfVec3d up = c2w.GetRow3(1);
+    const GfVec3d target = cam.target();
+
+    GfVec3d pos(rig.position[0], rig.position[1], rig.position[2]);
+    check(rig.position[3] == 1.0f, "default light position is w=1 (Storm point light)");
+    check((pos - (eye + up * dist)).GetLength() < 1e-3,
+        "default light sits directly above the camera, offset by the framing distance");
+    check(pos[2] > eye[2], "the light is above the eye in world Z for the default pitched-down view");
+
+    // hdEmbree: light-space +Z must point from the shaded surface to the light.
+    const GfVec3d toLight = (pos - target).GetNormalized();
+    const GfVec3d lightZ = rig.transform.TransformDir(GfVec3d(0, 0, 1)).GetNormalized();
+    check(dot(lightZ, toLight) > 0.9999,
+        "the light transform's +Z axis aims from the scene toward the light (hdEmbree)");
+
+    // The rig must scale with zoom-out rather than staying a fixed size.
+    HydraCameraController zoomedOut = cam;
+    zoomedOut.dolly(4.0);
+    const HydraDefaultLightRig rigFar = MakeDefaultLightRig(zoomedOut.viewMatrix(),
+                                                           zoomedOut.distance());
+    const GfVec3d posFar(rigFar.position[0], rigFar.position[1], rigFar.position[2]);
+    check((posFar - zoomedOut.eye()).GetLength() > (pos - eye).GetLength() * 3.0,
+        "the light rig scales with the framing distance");
+
+    // A degenerate distance must still produce a usable rig.
+    const HydraDefaultLightRig zero = MakeDefaultLightRig(view, 0.0);
+    check(std::isfinite(double(zero.position[0])) && std::isfinite(zero.transform[0][0]),
+        "a zero framing distance still yields a finite rig");
 }
 
 int main()
@@ -340,6 +384,7 @@ int main()
         check(std::isfinite(c.projectionMatrix()[0][0]), "projection matrix is finite");
     }
 
+    checkDefaultLightRig();
     runQmlSmokeChecks();
 
     std::cout << (failures ? "FAILED " : "OK     ") << failures << " failure(s)" << std::endl;

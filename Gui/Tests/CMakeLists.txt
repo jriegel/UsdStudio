@@ -134,6 +134,48 @@ if(WIN32)
   )
 endif()
 
+# HydraDefaultLight: runtime proof that the injected default light reaches the
+# shipped renderers. Needs a Vulkan device and the deployed Hydra plugin tree,
+# so it skips (exit 0) when either is missing.
+add_executable( HydraDefaultLightTests
+	HydraDefaultLightTests.cpp
+)
+
+set_property(TARGET HydraDefaultLightTests PROPERTY CXX_STANDARD 20)
+
+# The runtime probe also opens the shipped Kitchen set, like UsdStageModelTests.
+target_compile_definitions(HydraDefaultLightTests PRIVATE
+	DATA_DIR="${CMAKE_SOURCE_DIR}/Data")
+
+# Qt6::Gui carries the WrapVulkanHeaders interface, which is where the
+# <vulkan/vulkan.h> that hgiVulkan's public headers include comes from.
+target_link_libraries(HydraDefaultLightTests PRIVATE
+	UsdStudioGuiLib
+	UsdStudioAppLib
+	Qt6::Core
+	Qt6::Gui
+)
+
+# The renderer plugins (hdStorm/hdEmbree) are dlopen'ed, not linked, so the
+# app's POST_BUILD deployment of plugin/usd is what makes them findable.
+add_dependencies(HydraDefaultLightTests UsdStudio)
+
+set_target_properties(HydraDefaultLightTests  PROPERTIES
+          ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib"
+          LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib"
+          RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
+          )
+
+add_test(NAME HydraDefaultLightTests COMMAND HydraDefaultLightTests)
+
+if(WIN32)
+  add_custom_command(TARGET HydraDefaultLightTests POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+      $<TARGET_RUNTIME_DLLS:HydraDefaultLightTests> $<TARGET_FILE_DIR:HydraDefaultLightTests>
+    COMMAND_EXPAND_LISTS
+  )
+endif()
+
 # CliServer: named-pipe remote control, request framing, shared undo history.
 add_executable( CliServerTests
 	CliServerTests.cpp

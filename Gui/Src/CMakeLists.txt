@@ -15,6 +15,7 @@ set( ProjectSources
 	Private/HydraViewportRenderer.cpp
 	Private/HydraAovSource.cpp
 	Private/HydraCameraController.cpp
+	Private/HydraDefaultLight.cpp
 	Private/ViewerVulkanInstance.cpp
 	#Private/viewitem.cpp
 	#Private/scene.cpp
@@ -30,6 +31,7 @@ set( ProjectHeaders
 	Public/HydraViewerWindow.h
 	Public/HydraViewportItem.h
 	Public/HydraCameraController.h
+	Public/HydraDefaultLight.h
 	Private/HydraViewportRenderer.h
 	Private/HydraAovSource.h
 	Private/ViewerVulkanInstance.h

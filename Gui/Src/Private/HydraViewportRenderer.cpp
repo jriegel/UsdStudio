@@ -11,6 +11,7 @@
 
 #include "HydraViewportRenderer.h"
 
+#include "../Public/HydraDefaultLight.h"
 #include "../Public/HydraViewportItem.h"
 
 #include "pxr/base/tf/token.h"
@@ -160,6 +161,11 @@ UsdImagingGLEngine* HydraViewportRenderer::engineFor(const std::string& renderer
     // render-buffer prims lazily and GetRendererAovs() is advisory.
     newEngine->SetRendererAovs({ HdAovTokens->color, HdAovTokens->primId,
                                 HdAovTokens->depth });
+    // Legacy delegates (hdEmbree) shade with scene lights only when their
+    // enableLighting render setting is on; the default is off, which leaves
+    // them with the built-in camera light + ambient occlusion. Storm has no
+    // such setting, so this is simply stored unused there.
+    EnableLightingOnEngine(newEngine);
     _aovSource = MakeCpuAovSource();
     _stateDirty = true;
     return newEngine;
@@ -259,6 +265,54 @@ void HydraViewportRenderer::ensureTexture(const GfVec2i& size,
     }
 }
 
+// ---------------------------------------------------------------------------
+// Default lighting
+// ---------------------------------------------------------------------------
+// Hydra shades with whatever lights the scene index exposes, and most authored
+// stages carry none - which leaves Storm black and Embree with only its built-in
+// ambient occlusion. Rather than authoring light prims into the user's document
+// (they would appear in the scene graph and get saved), the viewer injects one
+// light through the engine's legacy lighting state: UsdImagingGLEngine::SetLightingState
+// copies the GlfSimpleLightVector into the task controller's *retained* scene index
+// as light prims under a private path, so they exist for the renderer only.
+//
+// The two delegates read that single light differently, so it must satisfy both:
+//   * Storm (hdSt) shades direct light from GlfSimpleLight::GetPosition() and
+//     treats w != 0 as a point light at that position; its direct lighting
+//     ignores the light's transform entirely.
+//   * hdEmbree ignores the position and builds a distant light aimed along the
+//     prim's world transform, sampled about light-space +Z (see
+//     hdEmbree/renderer.cpp _EvalDistantLight), where the sampled vector points
+//     from the shaded point *toward* the light.
+// So the position goes above the camera and the transform aims +Z from the scene
+// up to the light.
+
+void HydraViewportRenderer::updateDefaultLight()
+{
+    if (!_engine)
+        return;
+
+    // The rig is derived from the camera, so it is only re-issued when the camera
+    // or the active engine changed. Re-issuing dirties the injected light prim,
+    // which restarts Embree's progressive render.
+    if (_engine == _lightEngine &&
+        GfIsClose(_state.view, _lightCamera, 1e-9) &&
+        _state.distance == _lightDistance)
+        return;
+
+    const HydraDefaultLightRig rig = MakeDefaultLightRig(_state.view, _state.distance);
+
+    // The light itself (position + transform) is handed to the engine through
+    // the shared helper, which keeps the GlfSimpleLight defaults that both
+    // delegates need: ambient 0.2 as a floor for Storm, no distance falloff and
+    // a 180 deg cutoff so the point light behaves like a directional fill.
+    SetDefaultLightOnEngine(_engine, rig);
+
+    _lightEngine = _engine;
+    _lightCamera = _state.view;
+    _lightDistance = _state.distance;
+}
+
 void HydraViewportRenderer::render(QRhiCommandBuffer* cb)
 {
     QRhi* rhi = this->rhi();
@@ -280,6 +334,7 @@ void HydraViewportRenderer::render(QRhiCommandBuffer* cb)
         _renderBufferSize = GfVec2i(0, 0);
         _stateDirty = true;
         _failedRendererId.clear();
+        _aovWarned = false;
         _boundStage = _state.stage;
     }
     if (_hgi && ensureEngine()) {
@@ -294,14 +349,13 @@ void HydraViewportRenderer::render(QRhiCommandBuffer* cb)
             _stateDirty = false;
         }
         _engine->SetCameraState(_state.view, _state.projection);
+        updateDefaultLight();
 
         if (_state.stage) {
             UsdImagingGLRenderParams params;
-            // Scene lighting needs lights in the stage (or a lighting rig);
-            // verified: with enableLighting and no lights Storm renders pure
-            // black. Until the viewer injects a default rig, unlit shading
-            // gives the predictable image.
-            params.enableLighting = false;
+            // The viewer always injects a default light (see updateDefaultLight),
+            // so shade with it instead of the unlit fallback.
+            params.enableLighting = true;
             params.drawMode = UsdImagingGLDrawMode::DRAW_GEOM_SMOOTH;
             _engine->Render(_state.stage->GetPseudoRoot(), params);
         }
@@ -319,7 +373,17 @@ void HydraViewportRenderer::render(QRhiCommandBuffer* cb)
             QRhiResourceUpdateBatch* ru = rhi->nextResourceUpdateBatch();
             HdRenderBuffer* aov =
                 _engine->GetAovRenderBuffer(HdAovTokens->color);
-            _aovSource->present(aov, _colorTex.get(), w, h, ru);
+            // A failed upload leaves the previous frame (or black) on screen with
+            // no other trace, so report the reason once per renderer selection.
+            if (!_aovSource->present(aov, _colorTex.get(), w, h, ru)
+                && !_aovWarned) {
+                _aovWarned = true;
+                qWarning("HydraViewer: color AOV unusable for renderer '%s' "
+                         "(buffer %dx%d vs %dx%d, or null) - viewport stays black",
+                         _activeRendererId.c_str(),
+                         aov ? int(aov->GetWidth()) : 0,
+                         aov ? int(aov->GetHeight()) : 0, w, h);
+            }
 
             if (_pipelineReady) {
                 // Fullscreen clip-space triangle with uv, as vertex data

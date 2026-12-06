@@ -90,7 +90,11 @@ covers the Qt `QUndoStack` bridge; `UsdStageModelTests` covers the lazy
 lookups, filtering and `UsdNotice` refresh) and also uses `Data\Kitchen_set`;
 `CameraNavigationTests` covers the Unreal-style camera model in
 `HydraCameraController` (upright Z-up camera, rotate/dolly, pan, fly, wheel
-dolly). All of these need the Release configuration built first.
+dolly); `HydraDefaultLightTests` renders an offscreen stage through both
+`hdStorm` and `hdEmbree` and reads back the color AOV to prove the viewer's
+default light reaches both delegates (it skips with exit code 0 when no
+renderer plugin tree or no Vulkan device is available). All of these need the
+Release configuration built first.
 
 The OpenUSD build installed by `ThirdParty\BuildUsd.bat` includes OpenSubdiv.
 CMake uses its OpenSubdiv and TBB package configurations from that installation

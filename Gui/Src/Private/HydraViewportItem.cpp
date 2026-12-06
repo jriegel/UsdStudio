@@ -101,6 +101,7 @@ HydraViewportItem::SyncState HydraViewportItem::captureSyncState()
     }
     state.view = _camera.viewMatrix();
     state.projection = _camera.projectionMatrix();
+    state.distance = _camera.distance();
     return state;
 }
 

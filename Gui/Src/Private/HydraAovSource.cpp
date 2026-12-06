@@ -40,6 +40,67 @@ uint16_t floatToHalf(float f)
 
 HydraAovSource::~HydraAovSource() = default;
 
+// Resolve, map and copy a color AOV into RGBA halfs. Kept free of any Qt type
+// so the bytes the viewport uploads can be asserted on directly.
+bool AovFillRgba16F(HdRenderBuffer* rb, int width, int height,
+                    std::vector<uint16_t>& rgba)
+{
+    if (!rb || width <= 0 || height <= 0)
+        return false;
+    if (int(rb->GetWidth()) != width || int(rb->GetHeight()) != height)
+        return false;   // swapchain/Storm buffer resize; next frame matches
+
+    // Resolve before reading: hdEmbree's color AOV is multi-sampled, so Map()
+    // hands back a buffer that only holds the averaged image once Resolve()
+    // has folded _sampleBuffer into it - without it the display stays black.
+    // hdStorm resolves its textures inside the render pass, so its Resolve()
+    // is a deliberate no-op (see HdStRenderBuffer::Resolve).
+    rb->Resolve();
+
+    const void* base = rb->Map();
+    if (!base)
+        return false;
+
+    const HdFormat format = rb->GetFormat();
+    const bool isHalf = format == HdFormatFloat16Vec3 || format == HdFormatFloat16Vec4;
+    const bool isFloat = format == HdFormatFloat32Vec3 || format == HdFormatFloat32Vec4;
+    const bool isByte = format == HdFormatUNorm8Vec3 || format == HdFormatUNorm8Vec4;
+    const int channels = (format == HdFormatFloat16Vec3 || format == HdFormatFloat32Vec3
+                          || format == HdFormatUNorm8Vec3) ? 3 : 4;
+    const size_t elemSize = isHalf ? 2u : (isFloat ? 4u : (isByte ? 1u : 0u));
+    if (!elemSize)
+        return false;
+
+    rgba.assign(size_t(width) * height * 4, uint16_t(0));
+    const auto row = static_cast<const char*>(base);
+    // Width-based row addressing: verified against both hdStorm and hdEmbree
+    // buffers (their stride equals width * element size).
+    for (int y = 0; y < height; ++y) {
+        const char* p = row + size_t(y) * width * channels * elemSize;
+        uint16_t* dst = rgba.data() + (size_t(y) * width) * 4;
+        for (int x = 0; x < width; ++x, p += channels * elemSize) {
+            for (int c = 0; c < 4; ++c) {
+                float v = 0.0f;
+                if (c >= channels) {
+                    v = 1.0f;
+                } else if (isHalf) {
+                    GfHalf hv;
+                    std::memcpy(&hv, p + c * 2, 2);
+                    v = float(hv);
+                } else if (isFloat) {
+                    std::memcpy(&v, p + c * 4, 4);
+                } else {
+                    v = float(reinterpret_cast<const uint8_t*>(p)[c]) / 255.0f;
+                }
+                dst[x * 4 + c] = floatToHalf(v);
+            }
+        }
+    }
+
+    rb->Unmap();
+    return true;
+}
+
 namespace
 {
 
@@ -49,57 +110,14 @@ public:
     bool present(HdRenderBuffer* rb, QRhiTexture* tex, int width, int height,
                  QRhiResourceUpdateBatch* updates) override
     {
-        if (!rb) return false;
-        if (!tex || width <= 0 || height <= 0) return false;
-        if (int(rb->GetWidth()) != width || int(rb->GetHeight()) != height)
-            return false;   // swapchain/Storm buffer resize; next frame matches
+        if (!tex) return false;
+        if (!AovFillRgba16F(rb, width, height, _rgba)) return false;
 
-        const void* base = rb->Map();
-        if (!base) return false;
-
-        const HdFormat format = rb->GetFormat();
-        const bool isHalf = format == HdFormatFloat16Vec3 || format == HdFormatFloat16Vec4;
-        const bool isFloat = format == HdFormatFloat32Vec3 || format == HdFormatFloat32Vec4;
-        const bool isByte = format == HdFormatUNorm8Vec3 || format == HdFormatUNorm8Vec4;
-        const int channels = (format == HdFormatFloat16Vec3 || format == HdFormatFloat32Vec3
-                              || format == HdFormatUNorm8Vec3) ? 3 : 4;
-        const size_t elemSize = isHalf ? 2u : (isFloat ? 4u : (isByte ? 1u : 0u));
-
-        bool ok = false;
-        if (elemSize) {
-            _rgba.resize(size_t(width) * height * 4);
-            const auto row = static_cast<const char*>(base);
-            // Width-based row addressing: verified against both hdStorm and
-            // hdEmbree buffers (their stride equals width * element size).
-            for (int y = 0; y < height; ++y) {
-                const char* p = row + size_t(y) * width * channels * elemSize;
-                uint16_t* dst = _rgba.data() + (size_t(y) * width) * 4;
-                for (int x = 0; x < width; ++x, p += channels * elemSize) {
-                    for (int c = 0; c < 4; ++c) {
-                        float v = 0.0f;
-                        if (c >= channels) {
-                            v = 1.0f;
-                        } else if (isHalf) {
-                            GfHalf hv;
-                            std::memcpy(&hv, p + c * 2, 2);
-                            v = float(hv);
-                        } else if (isFloat) {
-                            std::memcpy(&v, p + c * 4, 4);
-                        } else {
-                            v = float(reinterpret_cast<const uint8_t*>(p)[c]) / 255.0f;
-                        }
-                        dst[x * 4 + c] = floatToHalf(v);
-                    }
-                }
-            }
-            QRhiTextureSubresourceUploadDescription desc(
+        QRhiTextureSubresourceUploadDescription desc(
                                            _rgba.data(), size_t(width) * height * 8);
-            updates->uploadTexture(tex,
-                                           QRhiTextureUploadDescription(QRhiTextureUploadEntry(0, 0, desc)));
-            ok = true;
-        }
-        rb->Unmap();
-        return ok;
+        updates->uploadTexture(tex,
+                                       QRhiTextureUploadDescription(QRhiTextureUploadEntry(0, 0, desc)));
+        return true;
     }
 
 private:

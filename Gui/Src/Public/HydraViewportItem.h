@@ -30,6 +30,10 @@ public:
         pxr::UsdStageRefPtr stage;
         pxr::GfMatrix4d view;
         pxr::GfMatrix4d projection;
+        // Framing distance (eye to look-at point). The render thread only ever
+        // sees the two matrices, which do not encode it; the default light rig
+        // needs it to scale with the scene.
+        double distance = 0.0;
     };
 
     explicit HydraViewportItem(QQuickItem* parent = nullptr);

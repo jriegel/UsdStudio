@@ -55,6 +55,10 @@ private:
     // GUI thread (HydraViewportItem::setRendererWarning).
     void reportRendererFailure();
     void ensureTexture(const GfVec2i& size, QRhiRenderPassDescriptor* targetRP);
+    // Injects the viewer's default light into the active engine (see the
+    // definition in the .cpp). The light lives in the engine's application
+    // state, never in the document.
+    void updateDefaultLight();
 
     HydraViewportItem* _item;
 
@@ -83,6 +87,20 @@ private:
     // document's stage changes.
     UsdStagePtr _boundStage;
     std::unique_ptr<HydraAovSource> _aovSource;
+    // One-shot warning flag for a color AOV that present() refuses to upload
+    // (null buffer or size mismatch). Reset whenever the renderer selection or
+    // bound stage changes, so each attempt can warn once.
+    bool _aovWarned = false;
+
+    // Default-light bookkeeping. The light is derived from the camera, so it
+    // only needs re-issuing when the camera actually changed. The framing
+    // distance is not recoverable from the view matrix, so it is tracked
+    // alongside it (the rig scales with it). Engines are cached per renderer
+    // plugin, so the last engine the rig was pushed to is tracked too: a cached
+    // engine that has not seen the current camera still needs it.
+    UsdImagingGLEngine* _lightEngine = nullptr;
+    GfMatrix4d _lightCamera;
+    double _lightDistance = 0.0;
 
     // QRhi composite pass.
     std::unique_ptr<QRhiGraphicsPipeline> _pipeline;
