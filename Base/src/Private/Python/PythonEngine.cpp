@@ -591,6 +591,20 @@ bool PythonEngine::runFile(const std::string& path, std::string* error)
     PyObject* main = PyImport_AddModule("__main__"); // borrowed
     PyObject* globals = main ? PyModule_GetDict(main) : nullptr; // borrowed
 
+    // Run the script the way "python script.py" would: __file__ is set and the
+    // modules next to the script are importable. Scripts rely on both.
+    addSearchPath(std::filesystem::path(std::filesystem::u8path(path)).parent_path());
+    if (globals) {
+        PyObject* file = PyUnicode_DecodeFSDefaultAndSize(path.data(),
+            static_cast<Py_ssize_t>(path.size()));
+        if (file) {
+            PyDict_SetItemString(globals, "__file__", file);
+            Py_DECREF(file);
+        } else {
+            PyErr_Clear();
+        }
+    }
+
     // closeit = 1: python owns the handle from here on, also on errors.
     PyObject* result = PyRun_FileExFlags(file, path.c_str(), Py_file_input, globals, globals, 1, nullptr);
     if (result) {

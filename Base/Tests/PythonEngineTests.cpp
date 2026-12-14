@@ -203,6 +203,21 @@ print('PYTHONPATH:' + repr([p for p in sys.path
         check(result.ok && contains(result.output, "42"),
               "a folder added at runtime is used for imports as well");
 
+        // A script has to behave like 'python script.py': __file__ set and its
+        // own folder importable, so example scripts can find their helpers.
+        writeScriptIn(scripts, "engine_helper.py", "answer = 7\n");
+        const std::filesystem::path fileAware = writeScriptIn(scripts, "engine_file.py",
+            "import os\n"
+            "assert os.path.basename(__file__) == 'engine_file.py', __file__\n"
+            "import engine_helper\n"
+            "print('file aware', engine_helper.answer)\n");
+        g_output.str({});
+        fileError.clear();
+        check(engine.runFile(fileAware.string(), &fileError),
+              "a script sees __file__ and runs without error");
+        check(contains(g_output.str(), "file aware 7"),
+              "the folder of a script file is importable from it");
+
         const std::filesystem::path failing =
             writeScriptIn(scripts, "engine_failing.py", "raise RuntimeError('from a file')\n");
         check(!engine.runFile(failing.string(), &fileError), "a failing script file is reported");

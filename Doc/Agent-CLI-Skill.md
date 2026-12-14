@@ -86,6 +86,46 @@ current because they are generated from the live registries.
    Undo/redo affect the same stack the user sees in the "Command History"
    dock - never undo more than you own; check `history.list` first.
 
+## Python for bigger edits
+
+When a change needs real code (loops, traversals, geometry authoring), run it
+in the embedded interpreter instead of issuing one CLI operation per prim:
+
+```
+UsdStudioCmd --remote --command "python.exec \"import usdstudio.app as app; print(app.root_prim().GetPath())\""
+UsdStudioCmd --remote --command "python.run Data\Scripts\demo_move_selection.py"
+```
+
+`python.exec` takes the code as one quoted argument (`;`-separated statements;
+`import usdstudio.app as app` is not implicit), so prefer `python.run` with a
+file for anything longer than a line.
+
+* With `--remote` the script runs **inside the GUI**: it edits the document the
+  user sees, shares the user's undo stack, and both `usdstudio.app` and
+  `usdstudio.gui` are importable. Without `--remote` it runs in the CLI process
+  on a fresh document, where only `usdstudio.app` exists.
+* `usdstudio.app`: `new_document`, `load`, `save`, `is_modified`, `file_name`,
+  `stage`, `root_prim`, `prim_at`, `define_prim`, `translate`, `undo`, `redo`,
+  `can_undo`, `can_redo`, `log`.
+* `usdstudio.gui`: `get_selection`, `get_selection_paths`,
+  `select(path|paths|prim, extend=False)`, `clear_selection`, `log`.
+* `app.stage()`, `app.root_prim()` and `gui.get_selection()` return **real
+  `pxr` objects** - `from pxr import Usd, UsdGeom` and use the full USD python
+  API on the live document; there is no wrapper type to convert.
+* Command-backed calls (`load`, `save`, `define_prim`, `translate`) are undoable
+  through `history.undo` and update the Scene Graph dock. Writing attributes
+  straight through pxr works but bypasses the history, so prefer the `app`
+  calls for anything a user should be able to undo.
+* Script output (`print`, `gui.log`, tracebacks) goes to stderr - stdout keeps
+  the single JSON answer line. A failing script gives `"ok":false` with the
+  traceback in `error.hint`; UsdStudio's error categories show up in the
+  exception text (`notFound: ...`, `invalidValue: ...`).
+
+Examples in `Data\Scripts`: `demo_load_add_save.py` (load a file, take the root
+prim, add a prim with a mesh, save) and `demo_move_selection.py` (move what the
+Scene Graph dock has selected). Both are executed by the `GuiPythonTests` test,
+so treat them as maintained code.
+
 ## Reading answers
 
 stdout is exactly one compact JSON line per operation:

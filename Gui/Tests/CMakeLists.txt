@@ -219,6 +219,13 @@ add_executable( UsdStudioGuiPythonTests
 
 set_property(TARGET UsdStudioGuiPythonTests PROPERTY CXX_STANDARD 20)
 
+# The example scripts run from the repository (always current, so an edit that
+# breaks an example fails here instead of against a stale copy); the Kitchen set
+# they load comes from the same source tree.
+target_compile_definitions(UsdStudioGuiPythonTests PRIVATE
+	SCRIPTS_DIR="${CMAKE_SOURCE_DIR}/Data/Scripts"
+	DATA_DIR="${CMAKE_SOURCE_DIR}/Data")
+
 target_link_libraries(UsdStudioGuiPythonTests PRIVATE
 	UsdStudioGuiLib
 	UsdStudioAppLib

@@ -175,7 +175,81 @@ WinBuild\VS2026\bin\Release\UsdStudioCmd.exe --remote history.undo
 
 For agents driving a live session, see `Doc\Agent-CLI-Skill.md`.
 
-## Linux and macOS build
+## Embedded Python
+
+USDStudio embeds a CPython interpreter so that python scripts can run inside
+the app, the GUI and the CLI. Everything interpreter related lives in
+`Base\src\*\Python\PythonEngine.*` (start/stop, `sys.path`, DLL search path,
+script execution, module registration, `pip install`), and the script-facing
+APIs are the two in-process modules `usdstudio.app` (document work,
+`App\src\*\Python\AppPython.*`) and `usdstudio.gui` (selection access,
+`Gui\Src\*\Python\GuiPython.*`).
+
+Which interpreter: the one OpenUSD was built against. `pxrConfig.cmake`
+requires `Python3 3.13 EXACT`, and the prebuilt `_usd.pyd` imports
+`python313.dll`, so a second interpreter (vcpkg's `python3` port is 3.12 at the
+pinned baseline) would hijack `find_package(Python3)` and break the pxr
+bindings. `Base\cmake\UsdStudioPython.cmake` therefore resolves the
+interpreter that belongs to the OpenUSD build and mirrors it into the app.
+
+Deployment (`usdstudio_deploy_python(<target>)`, copies are incremental):
+
+```
+bin\<config>\python\              python home (sys.prefix)
+bin\<config>\python\python.exe    interpreter and pip
+bin\<config>\python\Lib\          stdlib + Lib\site-packages (pxr, pip, and
+                                  everything 'pip install' adds)
+bin\<config>\python\DLLs\         extension modules
+bin\<config>\<target>.exe         python313.dll lands next to the executable
+bin\<config>\scripts\             copied from Data\Scripts (GUI target)
+```
+
+`USDSTUDIO_PYTHON_HOME` points the engine at a different python home.
+
+Additional libraries install into the app, because the deployed python home is
+writable and owns its `site-packages`:
+
+```bat
+WinBuild\VS2026\bin\Release\python\python.exe -m pip install numpy
+```
+
+The same route is available in-process through `PythonEngine::pipInstall()`;
+`PythonEngine::packageDirectory()` is the folder they land in.
+
+Running scripts:
+
+```bat
+WinBuild\VS2026\bin\Release\UsdStudio.exe            :: File > Run Python Script...
+WinBuild\VS2026\bin\Release\UsdStudioCmd.exe --command "python.run Data\Scripts\demo_load_add_save.py"
+WinBuild\VS2026\bin\Release\UsdStudioCmd.exe --remote --command "python.run Data\Scripts\demo_move_selection.py"
+```
+
+`python.exec` runs a code string. The GUI routes the interpreter's stdout,
+stderr and tracebacks into the *Script Output* dock. `usdstudio.gui` only
+exists in the GUI process, hence `--remote` for selection scripts. Scripts run
+with `__file__` set and the script's own directory importable, so they can find
+their helpers.
+
+The interesting part is that the bridge hands out *genuine* `pxr` python
+objects: `App` links OpenUSD's own Boost.Python, whose single global type
+registry already knows `UsdPrim`/`UsdStageRefPtr`, so `app.stage()`,
+`app.root_prim()` and `gui.get_selection()` return exactly what
+`import pxr.Usd` would produce - `stage.Traverse()`, `UsdGeom.Mesh.Define()`,
+`Xformable` &c. all work on the live document, with no conversion layer.
+
+Edits made directly through the pxr bindings are not tracked by the command
+history (same as an imported file). Use `app.define_prim()`, `app.translate()`
+and `app.load()`/`app.save()` when a script step should be undoable and refresh
+the Scene Graph dock.
+
+The two examples in `Data\Scripts` are the end-to-end demos:
+`demo_load_add_save.py` loads the Kitchen set, takes the root prim, adds a prim
+with a `UsdGeom.Mesh` and saves; `demo_move_selection.py` moves what the Scene
+Graph dock has selected. `USDSTUDIO_DEMO_SCENE` and `USDSTUDIO_DEMO_OUTPUT`
+select the input file and the output file; python snapshots `os.environ` when
+the interpreter starts, so set them before launching. `Gui\Tests\GuiPythonTests.cpp`
+runs both scripts, so a broken example fails the test suite.
+
 
 Install a C++ compiler, CMake 3.30 or newer, Python 3 with development
 headers, and vcpkg. Install the system development libraries required by

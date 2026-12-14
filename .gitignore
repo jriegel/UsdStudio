@@ -7,3 +7,6 @@ OpenUsd_Build_Debug
 vcpkg_installed/
 ThirdParty/HgiVulkan_Build/
 ThirdParty/VulkanSDK/
+
+# artifacts left by the demo scripts when run from the source tree
+Data/Scripts/demo_output.usda

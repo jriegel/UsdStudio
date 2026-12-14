@@ -27,6 +27,9 @@
 
 #include <QItemSelectionModel>
 
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <string>
 #include <string_view>
@@ -110,6 +113,15 @@ constexpr const char* alphaPath = "/World/Alpha";
 constexpr const char* betaPath = "/World/Beta";
 constexpr const char* deepPath = "/World/Alpha/Deep";
 
+void setEnv(const char* name, const char* value)
+{
+#ifdef _WIN32
+    _putenv_s(name, value);
+#else
+    setenv(name, value, 1);
+#endif
+}
+
 std::vector<GfVec3d> translateValues(const UsdStageRefPtr& stage, const char* path)
 {
     std::vector<GfVec3d> values;
@@ -144,6 +156,14 @@ int main()
     UsdStageModel stageModel;
     ModelSelectionContext selectionContext(stageModel);
     registerGuiPythonModule(selectionContext); // registers 'usdstudio.gui'
+
+    // The example scripts in Data/Scripts read their inputs from the
+    // environment, and python snapshots os.environ when the interpreter starts,
+    // so this has to happen before initializeGuiPython().
+    setEnv("USDSTUDIO_DEMO_SCENE", DATA_DIR "/Kitchen_set/Kitchen_set.usd");
+    const std::filesystem::path demoOutFile =
+        std::filesystem::temp_directory_path() / "usdstudio_demo_output_test.usda";
+    setEnv("USDSTUDIO_DEMO_OUTPUT", demoOutFile.string().c_str());
 
     std::string error;
     if (!initializeGuiPython(&error))
@@ -256,6 +276,49 @@ int main()
           "undo removed the translate op app.translate() added");
     check(translateValues(document.getStage(), betaPath).size() == 1,
           "undo leaves edits made through the pxr bindings alone");
+
+    // --- the example scripts that ship in Data/Scripts --------------------
+    // Run them exactly as the app runs them (python.run of a file), from the
+    // repository copy so an example that breaks fails the build. The move script
+    // runs first; the load script replaces the document with the Kitchen set.
+    const std::filesystem::path scripts = SCRIPTS_DIR;
+    {
+        const std::filesystem::path moveScript = scripts / "demo_move_selection.py";
+        selectionContext.selectPrimPaths({ SdfPath(betaPath) }, false);
+        std::string scriptError;
+        const bool ok = runPythonFile(moveScript.string(), &scriptError);
+        if (!ok)
+            std::cout << "      " << moveScript.string() << ": " << scriptError << std::endl;
+        const std::vector<GfVec3d> moved = translateValues(document.getStage(), betaPath);
+        check(ok && moved.size() == 1 && moved[0] == GfVec3d(4, 0, 2),
+              "demo_move_selection.py moved the selected prim by (0, 0, 2)");
+    }
+    {
+        const std::filesystem::path loadScript = scripts / "demo_load_add_save.py";
+        std::error_code ec;
+        std::filesystem::remove(demoOutFile, ec);
+
+        std::string scriptError;
+        const bool ok = runPythonFile(loadScript.string(), &scriptError);
+        if (!ok)
+            std::cout << "      " << loadScript.string() << ": " << scriptError << std::endl;
+        check(ok, "demo_load_add_save.py ran on the shipped Kitchen set");
+
+        const UsdPrim mesh = document.getStage()->GetPrimAtPath(
+            SdfPath("/Kitchen_set/PythonDemo/Pyramid"));
+        check(mesh && mesh.GetTypeName() == "Mesh", "the script's mesh is in the document");
+
+        std::ifstream saved(demoOutFile);
+        const std::string contents((std::istreambuf_iterator<char>(saved)),
+                                   std::istreambuf_iterator<char>());
+        const bool savedOk = contents.find("def Xform \"PythonDemo\"") != std::string::npos
+            && contents.find("def Mesh \"Pyramid\"") != std::string::npos;
+        if (!savedOk)
+            std::cout << "      '" << demoOutFile.string() << "' holds " << contents.size()
+                      << " byte(s)" << std::endl;
+        check(savedOk, "the script saved the new prim and mesh to disk");
+        std::filesystem::remove(demoOutFile, ec);
+    }
 
     std::cout << (failures ? "FAILED " : "OK     ") << failures << " failure(s)" << std::endl;
     return failures ? 1 : 0;

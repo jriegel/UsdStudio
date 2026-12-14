@@ -41,6 +41,36 @@ USDStudio is a Qt C++ app which utilize the OpenUSD library to load, view and ch
   operations to the running GUI - live document, shared undo history; answers
   carry an extra `"exit":<code>` member. Start with `Doc/Agent-CLI-Skill.md`,
   the agent skill document for driving a running instance.
+* Python: `Base/src/{Public,Private}/Python/PythonEngine.*` owns the single
+  embedded interpreter - it starts the CPython that OpenUSD was built against
+  (deployed to `<exe>/python` by `usdstudio_deploy_python()`, see
+  `Base/cmake/UsdStudioPython.cmake`; deliberately no vcpkg `python3`, pxr needs
+  3.13 EXACT), sets up `sys.path`/DLL search, runs files and strings with real
+  tracebacks, routes stdout/stderr to a host handler (the CLI keeps stdout free
+  for its JSON contract), registers in-process modules under the synthetic
+  `usdstudio` package and runs `pip install` into `<exe>/python/Lib/site-packages`
+  so extra libraries become part of the app. After startup the GIL is released
+  and every entry point re-acquires it (`GilGuard`), so scripts can run on the
+  GUI thread, a worker thread or the CLI.
+  Script-facing modules: `usdstudio.app`
+  (`App/src/{Public,Private}/Python/AppPython.*`: `new_document`, `load`, `save`,
+  `is_modified`, `file_name`, `stage`, `root_prim`, `prim_at`, `define_prim`,
+  `translate`, `undo`, `redo`, `can_undo`, `can_redo`, `log`) and
+  `usdstudio.gui` (`Gui/Src/{Public,Private}/Python/GuiPython.*`: `get_selection`,
+  `get_selection_paths`, `select(path|paths|prim, extend=False)`,
+  `clear_selection`, `log`), which talks to a `GuiSelectionContext` interface
+  implemented by `MainWindow` (and by a `UsdStageModel`-backed stand-in in
+  `Gui/Tests/GuiPythonTests.cpp`, so it is testable headless). CLI commands
+  `python.exec <code>` / `python.run <script>`; examples live in
+  `Data/Scripts`.
+  Pxr interop: those modules are built with *OpenUSD's own* Boost.Python
+  (`pxr/external/boost/python.hpp`, the name-mangled `pxr_boost` namespace), so
+  `bp::object(prim)` returns a genuine `pxr.Usd.Prim` and the whole USD python
+  API works on the live document. Because they live in a library, the
+  `BOOST_PYTHON_MODULE` macro is unusable - build the `PyModuleDef` by hand and
+  call `bp::detail::init_module`. Edits made through the bindings bypass
+  `CommandHistory`; only the command-backed calls (`define_prim`, `translate`,
+  `load`, `save`) are undoable.
 * New commands: implement `ICommand`, register it in `CommandRegistry`
   (`registerCommand<Cmd, Ctx, Args...>(name, help, context)`; the CLI-facing
   registrations live in `AppCommands.cpp`) and run it through the undo stack.
