@@ -2,6 +2,7 @@
 #include "../../Public/Python/PythonConsoleWidget.h"
 
 #include "../../Public/Python/GuiPython.h"
+#include "../../Public/Python/PythonSyntaxHighlighter.h"
 #include <Python/PythonEngine.h>
 
 #include <QApplication>
@@ -68,6 +69,10 @@ PythonConsoleWidget::PythonConsoleWidget(QWidget* parent)
     setUndoRedoEnabled(false);
     setTabChangesFocus(false);
     setContextMenuPolicy(Qt::DefaultContextMenu);
+
+    // Colouring of the prompt lines (interpreter output stays plain); it owns
+    // itself through the document, which the widget destroys.
+    new PythonSyntaxHighlighter(document());
 
     appendText(tr("UsdStudio python console - python against the live document.\n"
                   "Tab completes, Up/Down walks the history, Escape or Ctrl+C cancels a block.\n"

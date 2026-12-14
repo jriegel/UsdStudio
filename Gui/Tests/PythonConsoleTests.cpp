@@ -10,6 +10,7 @@
 
 #include "Python/GuiPython.h"
 #include "Python/PythonConsoleWidget.h"
+#include "Python/PythonSyntaxHighlighter.h"
 #include "UsdStageModel.h"
 
 #include <AppContext.h>
@@ -27,8 +28,12 @@
 #include <QKeyEvent>
 #include <QMimeData>
 #include <QItemSelectionModel>
+#include <QTextCursor>
+#include <QPlainTextDocumentLayout>
+#include <QTextLayout>
 
 #include <algorithm>
+#include <fstream>
 #include <iostream>
 #include <string>
 #include <string_view>
@@ -145,6 +150,46 @@ bool hasMatch(const QStringList& matches, const QString& part)
 {
     return std::any_of(matches.begin(), matches.end(),
                        [&part](const QString& m) { return m.contains(part); });
+}
+
+// Qt 6.8 keeps syntax highlighter formats out of the document itself and
+// merges them into the QTextLayout of each block instead, so checking what a
+// highlighter did means asking that block's layout. (ensureBlockLayout builds
+// it even when the widget is never shown.)
+QTextCharFormat formatAt(QTextDocument* document, const QString& needle)
+{
+    QTextCursor cursor(document);
+    cursor.movePosition(QTextCursor::End);
+    const QTextCursor hit = document->find(needle, cursor, QTextDocument::FindBackward);
+    if (hit.isNull())
+        return QTextCharFormat();
+
+    const int position = qMin(hit.position(), hit.anchor());
+    const QTextBlock block = document->findBlock(position);
+    if (auto* plainLayout = qobject_cast<QPlainTextDocumentLayout*>(document->documentLayout()))
+        plainLayout->ensureBlockLayout(block);
+    QTextLayout* textLayout = block.layout();
+    if (!textLayout)
+        return QTextCharFormat();
+
+    const int offset = position - block.position();
+    for (const QTextLayout::FormatRange& range : textLayout->formats())
+    {
+        if (range.start <= offset && offset < range.start + range.length)
+            return range.format;
+    }
+    return QTextCharFormat();
+}
+
+bool coloredAs(QTextDocument* document, const QString& needle, const QTextCharFormat& expected)
+{
+    return formatAt(document, needle).foreground().color() == expected.foreground().color();
+}
+
+// True when 'needle' carries no foreground override (stays the default color).
+bool plainAt(QTextDocument* document, const QString& needle)
+{
+    return formatAt(document, needle).foreground() == QTextCharFormat().foreground();
 }
 
 } // namespace
@@ -285,6 +330,54 @@ int main(int argc, char* argv[])
     expectedExecutions += 3; // the paste ran three non-blank lines
     result = typeLine(console, QStringLiteral("len(pastedList)"));
     check(result.text.contains(QStringLiteral("3")), "a pasted block ran as input");
+
+    // --- syntax highlighting --------------------------------------------------
+    // The rules are checked on a plain buffer so the prompt lines can be laid
+    // out exactly (executeLine above does not echo what it runs).
+    QPlainTextEdit buffer;
+    PythonSyntaxHighlighter highlighter(buffer.document());
+    buffer.setPlainText(QStringLiteral(
+        ">>> hlKw = None  # ten\n"
+        "plain output hlOut\n"
+        ">>> hlS = \"# hlHash\" + 'hlSgl'\n"
+        ">>> hlN = 3.5 + 0x1F\n"
+        ">>> print(hlV)\n"
+        ">>> hlT = \"\"\"hlL1\n"
+        "... hlL2\"\"\" if True else hlV\n"));
+    QTextDocument* doc = buffer.document();
+    // The highlighter defers its pass to a zero-timer, so pump the event loop.
+    QApplication::processEvents();
+    check(coloredAs(doc, QStringLiteral("None"), PythonSyntaxHighlighter::keywordFormat()),
+          "keywords are coloured");
+    check(coloredAs(doc, QStringLiteral("print"), PythonSyntaxHighlighter::builtinFormat()),
+          "builtins are coloured");
+    check(coloredAs(doc, QStringLiteral("3.5"), PythonSyntaxHighlighter::numberFormat())
+              && coloredAs(doc, QStringLiteral("0x1F"), PythonSyntaxHighlighter::numberFormat()),
+          "numbers are coloured");
+    check(coloredAs(doc, QStringLiteral("ten"), PythonSyntaxHighlighter::commentFormat()),
+          "comments are coloured");
+    check(coloredAs(doc, QStringLiteral("hlHash"), PythonSyntaxHighlighter::stringFormat()),
+          "a # inside a string is not a comment");
+    check(coloredAs(doc, QStringLiteral("hlSgl"), PythonSyntaxHighlighter::stringFormat()),
+          "single-quoted strings are coloured");
+    check(coloredAs(doc, QStringLiteral("hlL2"), PythonSyntaxHighlighter::stringFormat())
+              && coloredAs(doc, QStringLiteral("True"), PythonSyntaxHighlighter::keywordFormat()),
+          "triple-quoted strings continue across prompt lines, code resumes after");
+    check(plainAt(doc, QStringLiteral("hlOut")), "interpreter output stays plain");
+    check(plainAt(doc, QStringLiteral("hlKw")), "identifiers stay plain");
+
+    // The console installs the same highlighter on its own document, so what
+    // the user types at the prompt is coloured live.
+    console.insertPlainText(QStringLiteral("hlDemo = [x for x in range(4)]  # hlEnd"));
+    QApplication::processEvents();
+    check(coloredAs(console.document(), QStringLiteral("hlEnd"),
+                    PythonSyntaxHighlighter::commentFormat()),
+          "the console colours the line being typed");
+    check(coloredAs(console.document(), QStringLiteral("range"),
+                    PythonSyntaxHighlighter::builtinFormat()),
+          "builtins are coloured in the console too");
+    ++expectedExecutions;
+    sendKey(console, Qt::Key_Return);
 
     check(executed == expectedExecutions, "every executed line emits lineExecuted");
 

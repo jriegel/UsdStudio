@@ -69,7 +69,12 @@ USDStudio is a Qt C++ app which utilize the OpenUSD library to load, view and ch
   `Gui/Src/{Public,Private}/Python/PythonConsoleWidget.*` is the
   `QPlainTextEdit`-based *Python Console* dock in front of it - append-only view,
   `>>> `/`... ` prompts, Tab completion, Up/Down history, multi-line paste,
-  seeded with `usdstudio.app`, `usdstudio.gui` and the main `pxr` modules. It
+  syntax-highlighted input lines
+  (`Gui/Src/{Public,Private}/Python/PythonSyntaxHighlighter.*` - colors only
+  prompt blocks, output stays plain; on Qt 6.8 highlighter formats live in the
+  block's `QTextLayout`, not in document fragments, so tests must read them via
+  `ensureBlockLayout` + `QTextLayout::formats()`), seeded with `usdstudio.app`,
+  `usdstudio.gui` and the main `pxr` modules. It
   executes in the interpreter's `__main__` dict and captures each line's output
   by swapping `sys.stdout`/`sys.stderr`, so console text never reaches the
   engine's output handler (nor the CLI's stdout contract) and `exit()` cannot

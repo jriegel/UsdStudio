@@ -250,9 +250,18 @@ imports `usdstudio.app as app`, `usdstudio.gui as gui` and
 * What a line printed is captured for that line only, so console text never ends
   up in the *Script Output* dock; `exit()` is reported as `SystemExit` instead
   of closing the application.
+* The *Python Console* and *Script Output* docks start tabbed together in the
+  bottom area (Python Console in front; bottom > Python Console for the menu);
+  every dock can also be dragged to the left, right or top.
+* Prompt lines get Python syntax highlighting
+  (`Gui\Src\*\Python\PythonSyntaxHighlighter.*`): keywords, builtins, numbers,
+  decorators, comments and strings - including triple-quoted strings that
+  continue across `...` lines. Interpreter output blocks stay unstyled; on
+  Qt 6.8 the highlighter's formats live in the block's `QTextLayout` (not in
+  the document fragments), which is what the tests read back.
 * `Gui\Tests\PythonConsoleTests.cpp` covers the prompt, multi-line blocks,
-  completion, history, pasting, and that the prompt edits the real document and
-  selection.
+  completion, history, pasting, highlighting, and that the prompt edits the
+  real document and selection.
 
 The interesting part is that the bridge hands out *genuine* `pxr` python
 objects: `App` links OpenUSD's own Boost.Python, whose single global type
