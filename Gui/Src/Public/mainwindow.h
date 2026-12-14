@@ -3,7 +3,9 @@
 #pragma once
 #include <QMainWindow>
 #include <QTime>
+#include <QPointer>
 #include <QTemporaryDir>
+#include <QVector>
 #include <functional>
 #include <memory>
 
@@ -33,6 +35,8 @@ class BreadcrumbBar;
 class PythonConsoleWidget;
 class CliServer;
 class HydraViewerWindow;
+class HydraViewportItem;
+class SelectionManager;
 class CommandHistory;
 class QueryRegistry;
 struct AppContext;
@@ -85,6 +89,11 @@ private Q_SLOTS:
   // File menu: pick and run a python script against the live document.
   void runPythonScript();
 
+  // Tree rows -> SelectionManager (guarded against the manager's echo).
+  void onTreeSelectionChanged();
+  // A viewport pick resolved on the render thread (empty path = miss).
+  void onViewportPick(const QString& path, bool append);
+
   
 
 private:
@@ -92,6 +101,14 @@ private:
 
   void createStatusBar();
   void createDockWindows();
+
+  // Pushes the SelectionManager's state into the tree rows and the viewport
+  // highlight; connected to selectionChanged.
+  void syncViewsFromSelection();
+
+  // Connects one viewport (central or Hydra window) to the selection
+  // manager: picks in, highlight out. Idempotent per item.
+  void wireViewport(HydraViewportItem* viewport);
 
   // Registers every app operation (commands + queries) against the shared
   // registries/context (see AppCommands.cpp in /App - same entry point the
@@ -144,6 +161,17 @@ private:
   std::unique_ptr<UsdStudio::Cli::CliSession> cliSession;
   std::unique_ptr<CliServer> cliServer;
   std::unique_ptr<HydraViewerWindow> hydraViewer;
+
+  // Single source of truth for the selected prims: the scene graph tree and
+  // every Hydra viewport (3D picking + highlight) sync through it, and the
+  // 'usdstudio.gui' python module reads/writes it.
+  std::unique_ptr<SelectionManager> selectionManager;
+  // Live Hydra viewports (central QQuickView + optional viewer window).
+  QVector<QPointer<HydraViewportItem>> viewports;
+  // Re-entrancy guard: set while syncViewsFromSelection() writes the tree's
+  // selection model, so the resulting tree signal does not echo back.
+  bool applyingSelectionFromManager = false;
+
   QString baseTitle;
   
 

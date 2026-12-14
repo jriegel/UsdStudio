@@ -172,3 +172,31 @@ GfFrustum HydraCameraController::frustum() const
     f.SetNearFar(GfRange1d(nearPlane, _distance * 100.0));
     return f;
 }
+
+bool HydraCameraController::pickMatrices(double x, double y, double radiusPx,
+                                         GfMatrix4d* view, GfMatrix4d* proj) const
+{
+    if (!view || !proj || _width < 1.0 || _height < 1.0)
+        return false;
+
+    // Click position in NDC (item y runs top-to-bottom, NDC y bottom-to-top).
+    const double nx = 2.0 * x / _width - 1.0;
+    const double ny = 1.0 - 2.0 * y / _height;
+
+    // The full frustum window maps to NDC [-1,1], so one NDC unit equals
+    // half the window extent in window-plane units; express the pick radius
+    // (in pixels) in those units and center the window on the click ray.
+    GfFrustum f = frustum();
+    const GfRange2d win = f.GetWindow();
+    const double hw = (win.GetMax()[0] - win.GetMin()[0]) * 0.5;
+    const double hh = (win.GetMax()[1] - win.GetMin()[1]) * 0.5;
+    const double cx = nx * hw;
+    const double cy = ny * hh;
+    const double rx = std::max(1.0, radiusPx) * 2.0 / _width * hw;
+    const double ry = std::max(1.0, radiusPx) * 2.0 / _height * hh;
+    f.SetWindow(GfRange2d(GfVec2d(cx - rx, cy - ry), GfVec2d(cx + rx, cy + ry)));
+
+    *view = f.ComputeViewMatrix();
+    *proj = f.ComputeProjectionMatrix();
+    return true;
+}

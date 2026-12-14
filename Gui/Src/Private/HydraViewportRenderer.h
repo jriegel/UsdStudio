@@ -59,6 +59,12 @@ private:
     // definition in the .cpp). The light lives in the engine's application
     // state, never in the document.
     void updateDefaultLight();
+    // Pushes the current selection to the active engine for highlight
+    // (SetSelected), only when it differs from what that engine last got.
+    void applySelection();
+    // Runs one TestIntersection pick with the request captured from the GUI
+    // thread and forwards the hit back via HydraViewportItem::primPicked.
+    void runPick();
 
     HydraViewportItem* _item;
 
@@ -101,6 +107,12 @@ private:
     UsdImagingGLEngine* _lightEngine = nullptr;
     GfMatrix4d _lightCamera;
     double _lightDistance = 0.0;
+
+    // Selection highlight bookkeeping: the last engine the selection was
+    // pushed to and the paths it holds (SetSelected is a retained engine
+    // state, so a cached engine needs re-applying after an engine swap).
+    UsdImagingGLEngine* _selectionEngine = nullptr;
+    SdfPathVector _appliedSelection;
 
     // QRhi composite pass.
     std::unique_ptr<QRhiGraphicsPipeline> _pipeline;

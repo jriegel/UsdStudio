@@ -86,6 +86,28 @@ void HydraViewportItem::flyMove(double fwd, double strafe, double up, double spe
     update();
 }
 
+void HydraViewportItem::setSelectedPaths(const pxr::SdfPathVector& paths)
+{
+    if (_selection == paths)
+        return;
+    _selection = paths;
+    update();
+}
+
+void HydraViewportItem::pickAt(qreal x, qreal y, bool append)
+{
+    _pickPending = true;
+    _pickX = x;
+    _pickY = y;
+    _pickAppend = append;
+    update();
+}
+
+void HydraViewportItem::forwardPrimPicked(const QString& path, bool append)
+{
+    Q_EMIT primPicked(path, append);
+}
+
 HydraViewportItem::SyncState HydraViewportItem::captureSyncState()
 {
     SyncState state;
@@ -102,6 +124,18 @@ HydraViewportItem::SyncState HydraViewportItem::captureSyncState()
     state.view = _camera.viewMatrix();
     state.projection = _camera.projectionMatrix();
     state.distance = _camera.distance();
+    state.selection = _selection;
+
+    if (_pickPending) {
+        _pickPending = false;
+        // Mouse coordinates are device-independent; the camera works in
+        // device pixels, so scale before narrowing the pick window.
+        if (_camera.pickMatrices(_pickX * dpr, _pickY * dpr, 3.0 * dpr,
+                                 &state.pickView, &state.pickProjection)) {
+            state.hasPick = true;
+            state.pickAppend = _pickAppend;
+        }
+    }
     return state;
 }
 

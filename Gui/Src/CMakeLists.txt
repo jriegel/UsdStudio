@@ -20,6 +20,7 @@ set( ProjectSources
 	Private/Python/GuiPython.cpp
 	Private/Python/PythonConsoleWidget.cpp
 	Private/Python/PythonSyntaxHighlighter.cpp
+	Private/Selection/SelectionManager.cpp
 	#Private/viewitem.cpp
 	#Private/scene.cpp
 	Private/resources.qrc
@@ -38,6 +39,7 @@ set( ProjectHeaders
 	Public/Python/GuiPython.h
 	Public/Python/PythonConsoleWidget.h
 	Public/Python/PythonSyntaxHighlighter.h
+	Public/Selection/SelectionManager.h
 	Private/HydraViewportRenderer.h
 	Private/HydraAovSource.h
 	Private/ViewerVulkanInstance.h

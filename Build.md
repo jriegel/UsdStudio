@@ -93,7 +93,10 @@ lookups, filtering and `UsdNotice` refresh) and also uses `Data\Kitchen_set`;
 dolly); `HydraDefaultLightTests` renders an offscreen stage through both
 `hdStorm` and `hdEmbree` and reads back the color AOV to prove the viewer's
 default light reaches both delegates (it skips with exit code 0 when no
-renderer plugin tree or no Vulkan device is available). All of these need the
+renderer plugin tree or no Vulkan device is available);
+`SelectionManagerTests` covers the shared selection truth (`SelectionManager`
+pick/rebind rules, the tree<->manager bridge MainWindow uses, and the
+click-to-pick-frustum math in `HydraCameraController`). All of these need the
 Release configuration built first.
 
 The OpenUSD build installed by `ThirdParty\BuildUsd.bat` includes OpenSubdiv.

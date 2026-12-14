@@ -63,6 +63,14 @@ public:
     GfMatrix4d viewMatrix() const { return frustum().ComputeViewMatrix(); }
     GfMatrix4d projectionMatrix() const { return frustum().ComputeProjectionMatrix(); }
 
+    // View/projection for a pick ray at item coordinates (x, y): the
+    // frustum window is narrowed to a small rectangle (radiusPx wide)
+    // around the click, so TestIntersection against these matrices hits
+    // whatever covers that pixel (and is forgiving about sub-pixel misses).
+    // Uses the size last passed to setViewportSize.
+    bool pickMatrices(double x, double y, double radiusPx,
+                      GfMatrix4d* view, GfMatrix4d* proj) const;
+
 private:
     // Camera-to-world orientation. Composed left-to-right (OpenUSD
     // convention): the 90 deg tilt about X turns the default frustum frame

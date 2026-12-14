@@ -25,6 +25,12 @@ USDStudio is a Qt C++ app which utilize the OpenUSD library to load, view and ch
   `UsdNotice::ObjectsChanged`); `SceneTreeView` and `BreadcrumbBar` are the
   view-side widgets. Never store raw pointers into a stage - the model drops
   its nodes on every `ObjectsChanged` for the touched subtree.
+  Selection has one owner: `Selection/SelectionManager` (an `SdfPath` set
+  with a `selectionChanged` signal). The tree rows, the Hydra viewports
+  (LMB pick via `UsdImagingGLEngine::TestIntersection` on the render thread,
+  highlight via `SetSelected`) and the `usdstudio.gui` python module all
+  read/write it; `MainWindow` glues the directions with a re-entrancy guard
+  (`SelectionManagerTests` covers the semantics and mirrors the bridge).
 * `/App/Main` builds `UsdStudioCmd`, the AI-oriented CLI (`App/src/Public/Cli`
   + `App/src/Private/Cli`). Contract: never interactive; exactly one
   deterministic JSON result per operation on stdout

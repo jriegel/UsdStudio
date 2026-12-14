@@ -287,3 +287,35 @@ if(WIN32)
     COMMAND_EXPAND_LISTS
   )
 endif()
+
+  # SelectionManager: the shared selection truth (pick rules, stage pruning)
+  # plus the tree<->manager bridge and camera pick-frustum math. Headless.
+  add_executable( SelectionManagerTests
+  	SelectionManagerTests.cpp
+  )
+
+  set_property(TARGET SelectionManagerTests PROPERTY CXX_STANDARD 20)
+
+  target_link_libraries(SelectionManagerTests PRIVATE
+  	UsdStudioGuiLib
+  	UsdStudioAppLib
+  	Qt6::Core
+  	Qt6::Gui
+  	Qt6::Quick
+  )
+
+  set_target_properties(SelectionManagerTests PROPERTIES
+            ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib"
+            LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib"
+            RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
+            )
+
+  add_test(NAME SelectionManagerTests COMMAND SelectionManagerTests)
+
+  if(WIN32)
+    add_custom_command(TARGET SelectionManagerTests POST_BUILD
+      COMMAND ${CMAKE_COMMAND} -E copy_if_different
+        $<TARGET_RUNTIME_DLLS:SelectionManagerTests> $<TARGET_FILE_DIR:SelectionManagerTests>
+      COMMAND_EXPAND_LISTS
+    )
+  endif()

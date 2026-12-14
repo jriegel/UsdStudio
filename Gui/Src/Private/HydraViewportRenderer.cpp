@@ -14,6 +14,8 @@
 #include "../Public/HydraDefaultLight.h"
 #include "../Public/HydraViewportItem.h"
 
+#include "pxr/base/gf/matrix4d.h"
+#include "pxr/base/gf/vec4f.h"
 #include "pxr/base/tf/token.h"
 #include "pxr/base/vt/value.h"
 #include "pxr/imaging/hd/aov.h"
@@ -157,6 +159,9 @@ UsdImagingGLEngine* HydraViewportRenderer::engineFor(const std::string& renderer
     it = _engines.emplace(rendererId, std::move(engine)).first;
     UsdImagingGLEngine* newEngine = it->second.get();
     newEngine->SetEnablePresentation(false);
+    // Storm tints SetSelected prims with this color (the tree view uses the
+    // palette highlight; a fixed blue keeps both views readable).
+    newEngine->SetSelectionColor(GfVec4f(0.20f, 0.55f, 1.0f, 1.0f));
     // Pin the AOV set explicitly: the task controller only seeds its
     // render-buffer prims lazily and GetRendererAovs() is advisory.
     newEngine->SetRendererAovs({ HdAovTokens->color, HdAovTokens->primId,
@@ -313,6 +318,56 @@ void HydraViewportRenderer::updateDefaultLight()
     _lightDistance = _state.distance;
 }
 
+// ---------------------------------------------------------------------------
+// Selection highlight & picking
+// ---------------------------------------------------------------------------
+// UsdImagingGLEngine keeps the selected-paths list in its task-controller
+// scene index (an override collection Storm tints at render time), so the
+// selection only needs pushing when it or the active engine changed.
+
+void HydraViewportRenderer::applySelection()
+{
+    if (!_engine)
+        return;
+    if (_engine == _selectionEngine && _appliedSelection == _state.selection)
+        return;
+    _engine->SetSelected(_state.selection);
+    _selectionEngine = _engine;
+    _appliedSelection = _state.selection;
+}
+
+void HydraViewportRenderer::runPick()
+{
+    if (!_engine || !_state.stage)
+        return;
+
+    // Nearest-to-camera resolution inside the narrowed pick frustum; the
+    // hit path is the USD (stage) path of the picked prim, usable directly
+    // by the scene graph model.
+    UsdImagingGLEngine::IntersectionResultVector hits;
+    _engine->TestIntersection(UsdImagingGLEngine::PickParams(),
+                              _state.pickView, _state.pickProjection,
+                              _state.stage->GetPseudoRoot(),
+                              UsdImagingGLRenderParams(), &hits);
+
+    QString path;
+    for (const auto& hit : hits) {
+        if (hit.hitPrimPath.IsEmpty())
+            continue;
+        // Point-instancers can report scene-level paths the stage does not
+        // have; the GUI side can only select real prims, so skip those.
+        const UsdPrim prim = _state.stage->GetPrimAtPath(hit.hitPrimPath);
+        if (!prim || !prim.IsValid())
+            continue;
+        path = QString::fromStdString(hit.hitPrimPath.GetAsString());
+        break;
+    }
+
+    const bool append = _state.pickAppend;
+    QMetaObject::invokeMethod(_item, "forwardPrimPicked", Qt::QueuedConnection,
+                              Q_ARG(QString, path), Q_ARG(bool, append));
+}
+
 void HydraViewportRenderer::render(QRhiCommandBuffer* cb)
 {
     QRhi* rhi = this->rhi();
@@ -335,6 +390,8 @@ void HydraViewportRenderer::render(QRhiCommandBuffer* cb)
         _stateDirty = true;
         _failedRendererId.clear();
         _aovWarned = false;
+        _selectionEngine = nullptr;
+        _appliedSelection.clear();
         _boundStage = _state.stage;
     }
     if (_hgi && ensureEngine()) {
@@ -350,6 +407,7 @@ void HydraViewportRenderer::render(QRhiCommandBuffer* cb)
         }
         _engine->SetCameraState(_state.view, _state.projection);
         updateDefaultLight();
+        applySelection();
 
         if (_state.stage) {
             UsdImagingGLRenderParams params;
@@ -359,6 +417,11 @@ void HydraViewportRenderer::render(QRhiCommandBuffer* cb)
             params.drawMode = UsdImagingGLDrawMode::DRAW_GEOM_SMOOTH;
             _engine->Render(_state.stage->GetPseudoRoot(), params);
         }
+
+        // Pick request from the GUI thread: run the ray after the frame so
+        // the engine's render index is up to date, then marshal the hit back.
+        if (_state.hasPick)
+            runPick();
 
         const bool converged = _engine->IsConverged();
         if (converged != _lastConverged) {

@@ -33,6 +33,7 @@
 #include "../Public/SceneTreeView.h"
 #include "../Public/HydraViewerWindow.h"
 #include "../Public/HydraViewportItem.h"
+#include "../Public/Selection/SelectionManager.h"
 #include "../Public/Python/GuiPython.h"
 #include "../Public/Python/PythonConsoleWidget.h"
 
@@ -55,6 +56,12 @@ MainWindow::MainWindow(QString versionString)
     queryRegistry = std::make_unique<QueryRegistry>();
     appContext = std::make_unique<AppContext>(*document, *commandHistory);
     registerCommands();
+
+    // Selection lives here, not in the views: tree rows, Hydra viewport
+    // picks, and python scripts all read/write this one manager.
+    selectionManager = std::make_unique<SelectionManager>(this);
+    connect(selectionManager.get(), &SelectionManager::selectionChanged,
+            this, &MainWindow::syncViewsFromSelection);
 
     // Register the 'usdstudio.gui' python module before the interpreter is
     // initialized (first use: runPythonScript, python.exec/python.run).
@@ -120,7 +127,10 @@ MainWindow::MainWindow(QString versionString)
                  qUtf8Printable(msg));
     }
     if (auto* viewport = quickView->findChild<HydraViewportItem*>())
+    {
         viewport->setDocument(document);
+        wireViewport(viewport);
+    }
 
     this->setCentralWidget(createWindowContainer(quickView, this));
 }
@@ -225,6 +235,11 @@ void MainWindow::updateDocumentUi()
     statusBar()->showMessage(tr("%1 top level prim(s)").arg(stageModel->rowCount()), 3000);
   }
 
+  // The selection survives document switches only as far as the prims exist
+  // on the new stage; setStage prunes the rest (emitting selectionChanged).
+  if (selectionManager)
+    selectionManager->setStage(document ? document->getStage() : pxr::UsdStageRefPtr());
+
   // The Hydra viewer re-syncs its stage (and auto-frames) on every document
   // change: open/undo/redo may swap the UsdStage behind the same Document.
   if (hydraViewer)
@@ -259,7 +274,8 @@ void MainWindow::refreshHistoryView()
 
 // GuiSelectionContext: what the 'usdstudio.gui' python module talks to. Scripts
 // run on the GUI thread (menu, CLI and 'UsdStudioCmd --remote' are all
-// event-driven), so touching the view here is safe.
+// event-driven), so touching the view here is safe. The SelectionManager is
+// the truth; the tree and viewports follow its selectionChanged signal.
 
 pxr::UsdStageRefPtr MainWindow::stage() const
 {
@@ -269,11 +285,37 @@ pxr::UsdStageRefPtr MainWindow::stage() const
 std::vector<pxr::SdfPath> MainWindow::selectedPrimPaths() const
 {
   std::vector<SdfPath> paths;
-  if (!stageModel || !sceneTreeView || !sceneTreeView->selectionModel())
+  if (!selectionManager)
     return paths;
+  const SdfPathVector& selected = selectionManager->selected();
+  paths.assign(selected.begin(), selected.end());
+  return paths;
+}
 
-  // Rows, not cells: a script asks for the selected prims.
-  const QModelIndexList rows = sceneTreeView->selectionModel()->selectedRows(UsdStageModel::NameColumn);
+void MainWindow::selectPrimPaths(const std::vector<SdfPath> &paths, bool extend)
+{
+  if (!selectionManager)
+    return;
+
+  const SdfPathVector target(paths.begin(), paths.end());
+  if (extend)
+    selectionManager->addSelection(target);
+  else
+    selectionManager->setSelection(target);
+}
+
+// ---- selection views (tree rows / viewport highlight <-> manager) ---------
+
+void MainWindow::onTreeSelectionChanged()
+{
+  if (applyingSelectionFromManager || !selectionManager || !stageModel ||
+      !sceneTreeView || !sceneTreeView->selectionModel())
+    return;
+
+  // Rows, not cells: each selected row is one prim.
+  SdfPathVector paths;
+  const QModelIndexList rows =
+      sceneTreeView->selectionModel()->selectedRows(UsdStageModel::NameColumn);
   paths.reserve(static_cast<std::size_t>(rows.size()));
   for (const QModelIndex &row : rows)
   {
@@ -281,26 +323,60 @@ std::vector<pxr::SdfPath> MainWindow::selectedPrimPaths() const
     if (!path.IsEmpty())
       paths.push_back(path);
   }
-  return paths;
+  selectionManager->setSelection(paths);
 }
 
-void MainWindow::selectPrimPaths(const std::vector<SdfPath> &paths, bool extend)
+void MainWindow::onViewportPick(const QString &path, bool append)
 {
-  if (!stageModel || !sceneTreeView || !sceneTreeView->selectionModel())
+  if (selectionManager)
+    selectionManager->applyPick(SdfPath(path.toStdString()), append);
+}
+
+void MainWindow::syncViewsFromSelection()
+{
+  if (!selectionManager)
     return;
 
-  QItemSelectionModel *selection = sceneTreeView->selectionModel();
-  if (!extend)
-    selection->clearSelection();
-
-  for (const SdfPath &path : paths)
+  // Tree rows follow the manager. The guard keeps the resulting
+  // selectionChanged signal from bouncing back into the manager.
+  if (stageModel && sceneTreeView && sceneTreeView->selectionModel())
   {
-    // Realizes the rows on the way down; prims hidden by the scene filter or
-    // missing from the stage have no row and are skipped.
-    const QModelIndex index = stageModel->indexForPath(path);
-    if (index.isValid())
-      selection->select(index, QItemSelectionModel::Select | QItemSelectionModel::Rows);
+    applyingSelectionFromManager = true;
+    QItemSelectionModel *sel = sceneTreeView->selectionModel();
+    sel->clear();
+    const QItemSelectionModel::SelectionFlags flags =
+        QItemSelectionModel::Select | QItemSelectionModel::Rows;
+    for (const SdfPath &path : selectionManager->selected())
+    {
+      // Realizes the rows on the way down; prims hidden by the scene filter
+      // or missing from the stage have no row and stay unhighlighted there.
+      const QModelIndex index = stageModel->indexForPath(path);
+      if (index.isValid())
+        sel->select(index, flags);
+    }
+    applyingSelectionFromManager = false;
   }
+
+  // Viewports tint the prims through their engines.
+  const SdfPathVector& selected = selectionManager->selected();
+  for (HydraViewportItem *viewport : viewports)
+    if (viewport)
+      viewport->setSelectedPaths(selected);
+}
+
+void MainWindow::wireViewport(HydraViewportItem *viewport)
+{
+  if (!viewport || !selectionManager)
+    return;
+
+  for (HydraViewportItem *existing : viewports)
+    if (existing == viewport)
+      return; // already connected (openHydraViewer re-open)
+
+  viewports.push_back(viewport);
+  connect(viewport, &HydraViewportItem::primPicked,
+          this, &MainWindow::onViewportPick);
+  viewport->setSelectedPaths(selectionManager->selected());
 }
 
 void MainWindow::appendGuiLog(const std::string &text)
@@ -408,6 +484,7 @@ void MainWindow::openHydraViewer()
   else
       hydraViewer->setDocument(document);
   hydraViewer->show();
+  wireViewport(hydraViewer->viewportItem());
 }
 
 void MainWindow::view_all()
@@ -626,6 +703,11 @@ void MainWindow::createDockWindows()
   mainLayout->addWidget(sceneTreeView);
 
   breadcrumbBar->setTreeView(sceneTreeView);
+
+  // Tree selection feeds the manager (which drives the viewport highlight
+  // and python's usdstudio.gui.get_selection()).
+  connect(sceneTreeView->selectionModel(), &QItemSelectionModel::selectionChanged,
+          this, &MainWindow::onTreeSelectionChanged);
 
   wrapper->setLayout(mainLayout);
   dock->setWidget(wrapper);

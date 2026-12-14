@@ -26,6 +26,9 @@ public:
     // Re-binds the viewport to (a possibly new) document.
     void setDocument(Document* document);
 
+    // The QML viewport item (nullptr before the window finished loading).
+    HydraViewportItem* viewportItem() const { return _item; }
+
 private:
     Document* _document;
     QVulkanInstance* _vkInstance = nullptr;

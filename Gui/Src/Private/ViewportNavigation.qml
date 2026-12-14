@@ -2,8 +2,9 @@ import QtQuick
 import QtQuick.Controls
 
 // Unreal-5-style viewport navigation, shared by Default.qml and Viewer.qml:
-//  * LMB click ......... selection event for the object under the cursor
-//                        (not implemented yet - currently a no-op)
+//  * LMB click ......... pick the prim under the cursor and make it the
+//                        selection (Ctrl/Shift held toggles it in the
+//                        current multi-selection instead)
 //  * LMB drag .......... turn the camera left/right about its own eye
 //                        (like turning your head - the eye never orbits
 //                        the scene); vertical motion dollies
@@ -119,9 +120,13 @@ MouseArea {
                 // RMB selection + context menu at the cursor.
                 contextMenu.popup(Math.max(0, Math.min(mouse.x, width - 8)),
                                   Math.max(0, Math.min(mouse.y, height - 8)))
+            } else if (mouse.button === Qt.LeftButton && viewportItem) {
+                // LMB click: pick the prim under the cursor. Ctrl/Shift
+                // toggles it in the selection, a plain click replaces it.
+                const append = (mouse.modifiers & (Qt.ControlModifier
+                                                   | Qt.ShiftModifier)) !== 0
+                viewportItem.pickAt(mouse.x, mouse.y, append)
             }
-            // LMB click: selection event for the object under the cursor -
-            // intentionally a no-op until picking is implemented.
         }
         dragging = false
         resetFlyKeys()
