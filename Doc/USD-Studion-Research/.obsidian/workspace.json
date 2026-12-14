@@ -19,8 +19,37 @@
               "icon": "lucide-table",
               "title": "USD_Studio_Research_Index"
             }
+          },
+          {
+            "id": "e993c17d5c106a88",
+            "type": "leaf",
+            "state": {
+              "type": "markdown",
+              "state": {
+                "file": "Clippings/Python Terminal.md",
+                "mode": "source",
+                "source": false
+              },
+              "icon": "lucide-file",
+              "title": "Python Terminal"
+            }
+          },
+          {
+            "id": "052b590da2de2d06",
+            "type": "leaf",
+            "state": {
+              "type": "markdown",
+              "state": {
+                "file": "Icon managment.md",
+                "mode": "source",
+                "source": false
+              },
+              "icon": "lucide-file",
+              "title": "Icon managment"
+            }
           }
-        ]
+        ],
+        "currentTab": 2
       },
       {
         "id": "cd1159a23d23f4b0",
@@ -56,7 +85,9 @@
               "type": "file-explorer",
               "state": {
                 "sortOrder": "alphabetical",
-                "autoReveal": false
+                "autoReveal": false,
+                "showSearch": false,
+                "searchQuery": ""
               },
               "icon": "lucide-folder-closed",
               "title": "Dateiexplorer"
@@ -198,11 +229,14 @@
       "bases:Neue Base erstellen": false
     }
   },
-  "active": "cadb08326110854d",
+  "active": "052b590da2de2d06",
   "lastOpenFiles": [
+    "Clippings/Python Terminal.md",
+    "Icon managment.md",
+    "USD_Studio_Research_Index.base",
+    "Clippings/Debugt Python.md",
     "Clippings/wie sieht eine CLI aus wenn sie für KI ideal ist.md",
     "Willkommen.md",
-    "USD_Studio_Research_Index.base",
     "Clippings/QT tree view tec for handling real big trees.md",
     "Clippings"
   ]
