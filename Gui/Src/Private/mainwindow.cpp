@@ -606,7 +606,9 @@ void MainWindow::createDockWindows()
 
   QWidget *wrapper = new QWidget();
   QDockWidget *dock = new QDockWidget(tr("Scene Graph"), this);
-  dock->setAllowedAreas(Qt::LeftDockWidgetArea | Qt::RightDockWidgetArea);
+  // The placement calls below only decide where docks start; every dock may be
+  // dragged to any side of the window (left, right or bottom).
+  dock->setAllowedAreas(Qt::AllDockWidgetAreas);
   QVBoxLayout *mainLayout = new QVBoxLayout();
   QHBoxLayout *hLayout = new QHBoxLayout;
   searchInput = new QLineEdit();
@@ -649,15 +651,15 @@ void MainWindow::createDockWindows()
   // Command History ==============================================================================================
   // Fed from the Qt-free CommandHistory, the same stack remote agents drive.
   QDockWidget *historyDock = new QDockWidget(tr("Command History"), this);
-  historyDock->setAllowedAreas(Qt::LeftDockWidgetArea | Qt::RightDockWidgetArea);
+  historyDock->setAllowedAreas(Qt::AllDockWidgetAreas);
   historyView = new QListWidget(historyDock);
   historyDock->setWidget(historyView);
-  addDockWidget(Qt::BottomDockWidgetArea, historyDock);
+  addDockWidget(Qt::LeftDockWidgetArea, historyDock);
   historyDock->setVisible(true);
 
-  // Stack the two panels as tabs: each gets the full dock height instead of
-  // the bottom dock eating viewport space. The Scene Graph tab stays active;
-  // users can still drag the tabs apart to un-group them.
+  // Scene Graph and Command History share the left tab group; Script Output
+  // and the Python Console live in the bottom area (see below). Nothing here
+  // is fixed - all docks accept drops on any side.
   setTabPosition(Qt::AllDockWidgetAreas, QTabWidget::North);
   tabifyDockWidget(dock, historyDock);
   dock->raise();
@@ -669,10 +671,11 @@ void MainWindow::createDockWindows()
   logList->setMaximumBlockCount(2000);
   logList->setLineWrapMode(QPlainTextEdit::NoWrap);
   QDockWidget *logDock = new QDockWidget(tr("Script Output"), this);
-  logDock->setAllowedAreas(Qt::BottomDockWidgetArea);
+  logDock->setAllowedAreas(Qt::AllDockWidgetAreas);
   logDock->setWidget(logList);
+  // First dock of its own in the bottom area, so it spans the window width
+  // below the viewport (tabifying it onto the left group would not).
   addDockWidget(Qt::BottomDockWidgetArea, logDock);
-  tabifyDockWidget(historyDock, logDock);
 
   // Python Console ==================================================================================================
   // An interactive ">>>" prompt on the live document (see PythonConsoleWidget):
@@ -681,7 +684,7 @@ void MainWindow::createDockWindows()
   // Created eagerly, but the interpreter only starts on the first line typed.
   pythonConsole = new PythonConsoleWidget(this);
   QDockWidget *consoleDock = new QDockWidget(tr("Python Console"), this);
-  consoleDock->setAllowedAreas(Qt::BottomDockWidgetArea);
+  consoleDock->setAllowedAreas(Qt::AllDockWidgetAreas);
   consoleDock->setWidget(pythonConsole);
   consoleDock->setStatusTip(tr("Interactive python prompt (usdstudio.app, usdstudio.gui and pxr)"));
   addDockWidget(Qt::BottomDockWidgetArea, consoleDock);
