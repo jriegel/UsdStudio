@@ -6,6 +6,7 @@
 #include "../../Public/Commands/QueryRegistry.h"
 #include "../../Public/Commands/StageEditCommands.h"
 #include "../../Public/Commands/StageQueries.h"
+#include "../../Public/Python/AppPython.h"
 
 #include <string>
 
@@ -44,6 +45,12 @@ void registerAppCommands(CommandRegistry& commands, QueryRegistry& queries, AppC
         "'typeName' is required if the attribute does not exist yet. Run 'attr.types' to list types.",
         &context.document,
         CommandRegistry::OptionalTrailingArgs{ 1 });
+
+    // The 'usdstudio.app' module must be registered before the interpreter
+    // starts, so it happens here: every frontend that can run a script
+    // registers its commands first.
+    registerPythonModule(context);
+    registerPythonCommands(commands, context);
 
     registerStageQueries(queries);
 }

@@ -32,3 +32,7 @@ if(MSVC)
 	set_property(TARGET UsdStudioCmd PROPERTY LINK_FLAGS "/SUBSYSTEM:CONSOLE")
 endif()
 
+
+# Ship the python runtime with the CLI so 'python.run'/'python.exec' work
+# headlessly (and 'pip install' has an app owned site-packages to write into).
+usdstudio_deploy_python(UsdStudioCmd)

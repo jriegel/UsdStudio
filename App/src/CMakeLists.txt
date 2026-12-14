@@ -13,6 +13,7 @@ set( ProjectSources
 	Private/Commands/StageQueries.cpp
 	Private/Commands/StageEditCommands.cpp
 	Private/Commands/AppCommands.cpp
+	Private/Python/AppPython.cpp
 	Private/Cli/TypedValue.cpp
 	Private/Cli/Cli.cpp
 	
@@ -31,6 +32,7 @@ set( ProjectHeaders
 	Public/Commands/StageQueries.h
 	Public/Commands/StageEditCommands.h
 	Public/Commands/AppCommands.h
+	Public/Python/AppPython.h
 	Public/Cli/Json.h
 	Public/Cli/TypedValue.h
 	Public/Cli/Cli.h
@@ -65,6 +67,7 @@ endif()
 target_link_libraries (UsdStudioAppLib 
 	PUBLIC
 		UsdStudioOpenUSD
+		UsdStudioBaseLib
 )
 
 #target_include_directories (UsdStudioAppLib PUBLIC	)

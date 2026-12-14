@@ -69,3 +69,41 @@ if(WIN32)
     COMMAND_EXPAND_LISTS
   )
 endif()
+
+# ------------------------------------------------------- python document bridge
+
+add_executable( UsdStudioPythonBridgeTests
+	PythonBridgeTests.cpp
+)
+
+set_property(TARGET UsdStudioPythonBridgeTests PROPERTY CXX_STANDARD 20)
+if(WIN32)
+	add_compile_definitions(NOMINMAX)
+endif()
+
+target_link_libraries(UsdStudioPythonBridgeTests PRIVATE
+	UsdStudioAppLib
+)
+
+target_compile_definitions(UsdStudioPythonBridgeTests PRIVATE
+	DATA_DIR="${CMAKE_SOURCE_DIR}/Data"
+)
+
+set_target_properties(UsdStudioPythonBridgeTests       PROPERTIES
+          ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib"
+          LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib"
+          RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
+          )
+
+# The bridge test runs a real interpreter with the pxr bindings inside.
+usdstudio_deploy_python(UsdStudioPythonBridgeTests)
+
+add_test(NAME PythonBridgeTests COMMAND UsdStudioPythonBridgeTests)
+
+if(WIN32)
+  add_custom_command(TARGET UsdStudioPythonBridgeTests POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+      $<TARGET_RUNTIME_DLLS:UsdStudioPythonBridgeTests> $<TARGET_FILE_DIR:UsdStudioPythonBridgeTests>
+    COMMAND_EXPAND_LISTS
+  )
+endif()
