@@ -12,16 +12,16 @@
 
 #include <chrono>
 
+#include "../Src/Public/mainwindow.h"
+
+// Deliberately after the includes: mainwindow.h now reaches OpenUSD, and Qt's
+// windows.h has to be parsed before 'using namespace std' puts std::byte in
+// reach of the unqualified 'byte' inside the Windows SDK headers.
 using namespace std;
 using namespace chrono;
 
 
 time_t time_when_compiled();
-
-
-
-#include "../Src/Public/mainwindow.h"
-
 
 
 int main(int argc, char *argv[])

@@ -3,9 +3,11 @@
 
 #include "ICommand.h"
 
+#include "pxr/base/gf/vec3d.h"
 #include "pxr/base/tf/token.h"
-#include "pxr/usd/sdf/path.h"
+#include "pxr/base/vt/array.h"
 #include "pxr/base/vt/value.h"
+#include "pxr/usd/sdf/path.h"
 
 #include <array>
 #include <string>
@@ -78,3 +80,42 @@ private:
     bool hadPreviousValue_ = false;
     pxr::VtValue previousValue_;
 };
+
+// Sets an absolute translate op on a prim. Registration is
+// "prim.translate <path> <x> <y> <z>".
+//
+// The prim's plain "xformOp:translate" op is reused when it already sits in
+// xformOpOrder; otherwise one is added. Undo restores the previous value, and
+// for an op this command added it also restores the previous xformOpOrder and
+// removes the attribute again, so the prim ends up exactly as it was.
+//
+// Like the other stage edits this stores the path rather than a UsdPrim, and it
+// runs without an SdfChangeBlock (see PrimDefineCommand above).
+class PrimTranslateCommand : public ICommand
+{
+public:
+    PrimTranslateCommand(Document& document, std::string pathText, pxr::GfVec3d translate);
+
+    // Throws CommandError for a missing stage/prim or a relative path.
+    void execute() override;
+    void undo() override;
+    std::string description() const override;
+
+    static constexpr std::array<std::string_view, 4> argNames()
+    {
+        return { "path", "x", "y", "z" };
+    };
+
+private:
+    Document& document_;
+    pxr::SdfPath path_;
+    pxr::GfVec3d value_;
+
+    // Undo state.
+    bool createdOp_ = false;
+    bool hadPreviousValue_ = false;
+    pxr::GfVec3d previousValue_;
+    bool hadPreviousOrder_ = false;
+    pxr::VtTokenArray previousOrder_;
+};
+

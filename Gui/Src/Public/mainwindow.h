@@ -7,6 +7,8 @@
 #include <functional>
 #include <memory>
 
+#include "Python/GuiPython.h"
+
 class Document;
 class CommandRegistry;
 class ICommand;
@@ -35,7 +37,9 @@ class QueryRegistry;
 struct AppContext;
 namespace UsdStudio::Cli { class CliSession; }
 
-class MainWindow : public QMainWindow
+// Also a GuiSelectionContext: that is what the 'usdstudio.gui' python module
+// uses to read and change the Scene Graph selection (see Python/GuiPython.h).
+class MainWindow : public QMainWindow, public GuiSelectionContext
 {
   Q_OBJECT
 
@@ -43,6 +47,13 @@ public:
     MainWindow(QString versionString);
 
     ~MainWindow();
+
+    // 'usdstudio.gui' python module (GuiSelectionContext): lets a script read
+    // and change the Scene Graph selection and write into the Script Output dock.
+    pxr::UsdStageRefPtr stage() const override;
+    std::vector<pxr::SdfPath> selectedPrimPaths() const override;
+    void selectPrimPaths(const std::vector<pxr::SdfPath>& paths, bool extend) override;
+    void appendGuiLog(const std::string& text) override;
 
    
 
@@ -69,6 +80,9 @@ private Q_SLOTS:
 
   // Opens (or raises) the dedicated Hydra viewport window.
   void openHydraViewer();
+
+  // File menu: pick and run a python script against the live document.
+  void runPythonScript();
 
   
 

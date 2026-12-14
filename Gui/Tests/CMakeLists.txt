@@ -210,3 +210,37 @@ if(WIN32)
     COMMAND_EXPAND_LISTS
   )
 endif()
+
+# usdstudio.gui: python selection access over the same stage model + selection
+# model the Scene Graph dock uses (headless, so no window is needed).
+add_executable( UsdStudioGuiPythonTests
+	GuiPythonTests.cpp
+)
+
+set_property(TARGET UsdStudioGuiPythonTests PROPERTY CXX_STANDARD 20)
+
+target_link_libraries(UsdStudioGuiPythonTests PRIVATE
+	UsdStudioGuiLib
+	UsdStudioAppLib
+	Qt6::Core
+	Qt6::Gui
+)
+
+set_target_properties(UsdStudioGuiPythonTests PROPERTIES
+          ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib"
+          LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib"
+          RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
+          )
+
+# The script needs the deployed python runtime (stdlib + pxr bindings).
+usdstudio_deploy_python(UsdStudioGuiPythonTests)
+
+add_test(NAME GuiPythonTests COMMAND UsdStudioGuiPythonTests)
+
+if(WIN32)
+  add_custom_command(TARGET UsdStudioGuiPythonTests POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+      $<TARGET_RUNTIME_DLLS:UsdStudioGuiPythonTests> $<TARGET_FILE_DIR:UsdStudioGuiPythonTests>
+    COMMAND_EXPAND_LISTS
+  )
+endif()

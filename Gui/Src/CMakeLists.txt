@@ -17,6 +17,7 @@ set( ProjectSources
 	Private/HydraCameraController.cpp
 	Private/HydraDefaultLight.cpp
 	Private/ViewerVulkanInstance.cpp
+	Private/Python/GuiPython.cpp
 	#Private/viewitem.cpp
 	#Private/scene.cpp
 	Private/resources.qrc
@@ -32,6 +33,7 @@ set( ProjectHeaders
 	Public/HydraViewportItem.h
 	Public/HydraCameraController.h
 	Public/HydraDefaultLight.h
+	Public/Python/GuiPython.h
 	Private/HydraViewportRenderer.h
 	Private/HydraAovSource.h
 	Private/ViewerVulkanInstance.h
@@ -114,7 +116,13 @@ set_source_files_properties(Shaders/viewport.vert Shaders/viewport.frag
 #target_include_directories (UsdStudioGuiLib PUBLIC	)
 
 set_target_properties (UsdStudioGuiLib PROPERTIES PUBLIC_HEADER "${ProjectHeaders}")
-set_target_properties (UsdStudioGuiLib PROPERTIES INTERFACE_INCLUDE_DIRECTORIES "${CMAKE_CURRENT_SOURCE_DIR}/Public")
+# The vcpkg tree also carries an OpenUSD (see the "usd" dependency in
+# vcpkg.json) whose include dir can reach a consuming target *before* this
+# project's pxr, which silently mixes two pxr versions (vcpkg 25.11 headers
+# against ThirdParty 26.11 import libs). Listing the project's OpenUSD includes
+# with the library's own public dir keeps every consumer on one pxr.
+set_target_properties (UsdStudioGuiLib PROPERTIES INTERFACE_INCLUDE_DIRECTORIES
+	"${CMAKE_CURRENT_SOURCE_DIR}/Public;${OPENUSD_ROOT}/include")
 
 set_target_properties(UsdStudioGuiLib       PROPERTIES 
           ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib"

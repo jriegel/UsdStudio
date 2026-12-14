@@ -73,7 +73,10 @@ target_link_libraries (UsdStudioAppLib
 #target_include_directories (UsdStudioAppLib PUBLIC	)
 
 set_target_properties (UsdStudioAppLib PROPERTIES PUBLIC_HEADER "${ProjectHeaders}")
-set_target_properties (UsdStudioAppLib PROPERTIES INTERFACE_INCLUDE_DIRECTORIES "${CMAKE_CURRENT_SOURCE_DIR}/Public")
+# See Gui/Src/CMakeLists.txt: pin the pxr version for everything that consumes
+# this library (vcpkg ships an older "usd" whose headers can shadow ThirdParty).
+set_target_properties (UsdStudioAppLib PROPERTIES INTERFACE_INCLUDE_DIRECTORIES
+	"${CMAKE_CURRENT_SOURCE_DIR}/Public;${OPENUSD_ROOT}/include")
 
 set_target_properties(UsdStudioAppLib       PROPERTIES 
           ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib"

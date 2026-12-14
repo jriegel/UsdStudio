@@ -12,10 +12,26 @@ source_group("UsdStudio" FILES ${ENGVIEWER_SRC})
 # Tell CMake to create the UsdStudio executable
 add_executable(UsdStudio ${MAIN_SRC}  )
 
+# The vcpkg "usd" port puts a *different* pxr version into
+# vcpkg_installed/x64-windows/include, and the Qt targets' include dirs come
+# first on this target's path. Pin our OpenUSD ahead of them so the exe cannot
+# compile against one pxr version while linking against another.
+target_include_directories(UsdStudio PRIVATE BEFORE "${OPENUSD_ROOT}/include")
+
 add_dependencies(UsdStudio 
 	UsdStudioGuiLib
 	#Python3::InterpreterMultiConfig
 )
+
+# Ship the python runtime (interpreter stdlib, pxr bindings, app-owned
+# site-packages for 'pip install') and the example scripts next to the app:
+#   bin/<config>/python      - the interpreter OpenUSD was built against
+#   bin/<config>/scripts     - copied from Data/Scripts, run via File menu
+usdstudio_deploy_python(UsdStudio)
+add_custom_command(TARGET UsdStudio POST_BUILD
+	COMMAND ${CMAKE_COMMAND} -E copy_directory
+		"${CMAKE_SOURCE_DIR}/Data/Scripts" "$<TARGET_FILE_DIR:UsdStudio>/scripts"
+	VERBATIM)
 
 set_property(TARGET UsdStudio PROPERTY CXX_STANDARD 20)
 if(WIN32)

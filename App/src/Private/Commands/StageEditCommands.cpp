@@ -6,11 +6,15 @@
 #include "../../Public/Cli/TypedValue.h"
 #include "../../Public/Document.h"
 
+#include "pxr/base/gf/vec3d.h"
+#include "pxr/base/tf/stringUtils.h"
 #include "pxr/base/tf/token.h"
 #include "pxr/usd/sdf/valueTypeName.h"
 #include "pxr/usd/usd/attribute.h"
 #include "pxr/usd/usd/prim.h"
 #include "pxr/usd/usd/stage.h"
+#include "pxr/usd/usdGeom/xformOp.h"
+#include "pxr/usd/usdGeom/xformable.h"
 
 PXR_NAMESPACE_USING_DIRECTIVE
 
@@ -203,4 +207,115 @@ void AttrSetCommand::undo()
 std::string AttrSetCommand::description() const
 {
     return "Set " + primPath_.GetAsString() + "." + attrName_.GetString() + " = " + valueText_;
+}
+
+// ------------------------------------------------------------------
+// PrimTranslateCommand
+// ------------------------------------------------------------------
+
+namespace
+{
+// The op this command authors: plain double3 translate, no suffix.
+constexpr const char* translateOpName = "xformOp:translate";
+} // namespace
+
+PrimTranslateCommand::PrimTranslateCommand(Document& document, std::string pathText, GfVec3d translate)
+    : document_(document)
+    , path_(std::string(pathText))
+    , value_(translate)
+{
+}
+
+void PrimTranslateCommand::execute()
+{
+    UsdStageRefPtr stage = stageOrThrow(document_, "translate a prim");
+
+    if (!path_.IsAbsolutePath() || path_.IsAbsoluteRootPath())
+    {
+        throw CommandError::invalidValue("Prim path must be an absolute prim path other than '/': '" +
+                path_.GetAsString() + "'.",
+            "Example: prim.translate /Kitchen_set/Table 1 0 0");
+    }
+
+    UsdPrim prim = stage->GetPrimAtPath(path_);
+    if (!prim)
+    {
+        throw CommandError::notFound("No prim at path '" + path_.GetAsString() + "'.",
+            "Try 'stage.find <name>' or 'stage.children /' to locate the prim.");
+    }
+
+    UsdGeomXformable xformable(prim);
+
+    // Reuse an existing plain translate op so repeated moves do not stack ops.
+    bool resetsXformStack = false;
+    UsdGeomXformOp op;
+    for (const UsdGeomXformOp& existing : xformable.GetOrderedXformOps(&resetsXformStack))
+    {
+        if (existing.GetName() == TfToken(translateOpName))
+        {
+            op = existing;
+            break;
+        }
+    }
+
+    if (!op)
+    {
+        // Remember the order so undo can remove the op from the stack again.
+        UsdAttribute orderAttr = xformable.GetXformOpOrderAttr();
+        hadPreviousOrder_ = orderAttr.Get(&previousOrder_);
+        op = xformable.AddTranslateOp();
+        if (!op)
+        {
+            throw CommandError::failed("Could not add a translate op to '" + path_.GetAsString() + "'.",
+                "The prim may not be a transformable type, or the edit target is read-only.");
+        }
+        createdOp_ = true;
+    }
+
+    hadPreviousValue_ = op.Get(&previousValue_);
+
+    if (!op.Set(value_))
+    {
+        throw CommandError::failed("USD refused to set the translate op on '" + path_.GetAsString() + "'.",
+            "The prim may be in a read-only layer.");
+    }
+}
+
+void PrimTranslateCommand::undo()
+{
+    UsdStageRefPtr stage = document_.getStage();
+    if (!stage)
+        return;
+
+    UsdPrim prim = stage->GetPrimAtPath(path_);
+    if (!prim)
+        return;
+
+    if (createdOp_)
+    {
+        UsdGeomXformable xformable(prim);
+        UsdAttribute orderAttr = xformable.GetXformOpOrderAttr();
+        if (hadPreviousOrder_)
+            orderAttr.Set(previousOrder_);
+        else
+            orderAttr.ClearDefault();
+
+        prim.RemoveProperty(TfToken(translateOpName));
+        return;
+    }
+
+    UsdAttribute attr = prim.GetAttribute(TfToken(translateOpName));
+    if (!attr)
+        return;
+
+    if (hadPreviousValue_)
+        attr.Set(GfVec3d(previousValue_));
+    else
+        attr.ClearDefault();
+}
+
+std::string PrimTranslateCommand::description() const
+{
+    return "Translate " + path_.GetAsString() + " to (" + TfStringPrintf("%g, %g, %g",
+        value_[0], value_[1], value_[2]) + ")";
 }

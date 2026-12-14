@@ -240,6 +240,35 @@ int main()
         "the prims are back after redo()");
 
     // ------------------------------------------------------------------
+    // app.translate() runs a command, so a script move is undoable and reuses
+    // the prim's existing translate op instead of stacking another one.
+    // ------------------------------------------------------------------
+    run("import usdstudio.app as app\n"
+        "from pxr import Gf, UsdGeom\n"
+        "prim = app.prim_at('/Kitchen_set/TableLeg')\n"
+        "app.translate(prim, 2, -3, 1)\n"
+        "ops = UsdGeom.Xformable(prim).GetOrderedXformOps()\n"
+        "assert len(ops) == 1, ops\n"
+        "assert ops[0].Get() == Gf.Vec3d(2, -3, 1), ops[0].Get()\n"
+        "app.translate(prim, 0, 0, 0)\n"
+        "ops = UsdGeom.Xformable(prim).GetOrderedXformOps()\n"
+        "assert len(ops) == 1, ops\n"
+        "assert ops[0].Get() == Gf.Vec3d(0, 0, 0), ops[0].Get()\n",
+        "app.translate() authors one translate op and reuses it");
+
+    run("import usdstudio.app as app\n"
+        "from pxr import UsdGeom\n"
+        "prim = app.prim_at('/Kitchen_set/TableLeg')\n"
+        "assert app.undo() and app.undo()\n"
+        "assert UsdGeom.Xformable(prim).GetOrderedXformOps() == [], 'undo should remove the op'\n",
+        "two undos take the script moves back to no translate op");
+
+    check(!document.getStage()->GetPrimAtPath(pxr::SdfPath("/Kitchen_set/TableLeg"))
+             .GetAttribute(pxr::TfToken("xformOp:translate"))
+             .HasAuthoredValue(),
+        "undo removed the authored translate attribute");
+
+    // ------------------------------------------------------------------
     // Errors surface as python exceptions with UsdStudio's error category,
     // and script failures reach the caller of the bridge.
     // ------------------------------------------------------------------

@@ -26,11 +26,14 @@
 #include <Commands/CommandRegistry.h>
 #include <Commands/QueryRegistry.h>
 #include <Cli/Cli.h>
+#include <Python/AppPython.h>
+#include <Python/PythonEngine.h>
 #include "../Public/CliServer.h"
 #include "../Public/UsdStageModel.h"
 #include "../Public/SceneTreeView.h"
 #include "../Public/HydraViewerWindow.h"
 #include "../Public/HydraViewportItem.h"
+#include "../Public/Python/GuiPython.h"
 
 using namespace std;
 using namespace chrono_literals;
@@ -51,6 +54,10 @@ MainWindow::MainWindow(QString versionString)
     queryRegistry = std::make_unique<QueryRegistry>();
     appContext = std::make_unique<AppContext>(*document, *commandHistory);
     registerCommands();
+
+    // Register the 'usdstudio.gui' python module before the interpreter is
+    // initialized (first use: runPythonScript, python.exec/python.run).
+    registerGuiPythonModule(*this);
 
     // Remote control reuses the exact CLI evaluator on this live document.
     cliSession = std::make_unique<UsdStudio::Cli::CliSession>(*appContext, *commandRegistry, *queryRegistry);
@@ -245,6 +252,90 @@ void MainWindow::refreshHistoryView()
     redoAction->setEnabled(commandHistory->canRedo());
 }
 
+// =========================================================================================================
+// ===== Python  ===========================================================================================
+// =========================================================================================================
+
+// GuiSelectionContext: what the 'usdstudio.gui' python module talks to. Scripts
+// run on the GUI thread (menu, CLI and 'UsdStudioCmd --remote' are all
+// event-driven), so touching the view here is safe.
+
+pxr::UsdStageRefPtr MainWindow::stage() const
+{
+  return document ? document->getStage() : pxr::UsdStageRefPtr();
+}
+
+std::vector<pxr::SdfPath> MainWindow::selectedPrimPaths() const
+{
+  std::vector<SdfPath> paths;
+  if (!stageModel || !sceneTreeView || !sceneTreeView->selectionModel())
+    return paths;
+
+  // Rows, not cells: a script asks for the selected prims.
+  const QModelIndexList rows = sceneTreeView->selectionModel()->selectedRows(UsdStageModel::NameColumn);
+  paths.reserve(static_cast<std::size_t>(rows.size()));
+  for (const QModelIndex &row : rows)
+  {
+    const SdfPath path = stageModel->pathForIndex(row);
+    if (!path.IsEmpty())
+      paths.push_back(path);
+  }
+  return paths;
+}
+
+void MainWindow::selectPrimPaths(const std::vector<SdfPath> &paths, bool extend)
+{
+  if (!stageModel || !sceneTreeView || !sceneTreeView->selectionModel())
+    return;
+
+  QItemSelectionModel *selection = sceneTreeView->selectionModel();
+  if (!extend)
+    selection->clearSelection();
+
+  for (const SdfPath &path : paths)
+  {
+    // Realizes the rows on the way down; prims hidden by the scene filter or
+    // missing from the stage have no row and are skipped.
+    const QModelIndex index = stageModel->indexForPath(path);
+    if (index.isValid())
+      selection->select(index, QItemSelectionModel::Select | QItemSelectionModel::Rows);
+  }
+}
+
+void MainWindow::appendGuiLog(const std::string &text)
+{
+  if (logList)
+    logList->appendPlainText(QString::fromStdString(text));
+}
+
+void MainWindow::runPythonScript()
+{
+  const QString startDir = QString::fromStdWString(pythonScriptDirectory().wstring());
+  const QString fileName = QFileDialog::getOpenFileName(this, tr("Run Python Script"),
+      startDir, tr("Python Scripts (*.py)"));
+  if (fileName.isEmpty())
+    return;
+
+  std::string error;
+  if (!initializeGuiPython(&error))
+  {
+    statusBar()->showMessage(tr("Python error: %1").arg(QString::fromStdString(error)), 8000);
+    return;
+  }
+
+  std::string scriptError;
+  if (!runPythonFile(fileName.toStdString(), &scriptError))
+  {
+    // The traceback already went into the Script Output dock.
+    statusBar()->showMessage(tr("Script failed: %1").arg(QFileInfo(fileName).fileName()), 8000);
+    return;
+  }
+
+  statusBar()->showMessage(tr("Ran %1").arg(QFileInfo(fileName).fileName()), 5000);
+  refreshHistoryView();
+  updateDocumentUi();
+}
+
 void MainWindow::startRemoteControl()
 {
   if (!cliServer || cliServer->isListening())
@@ -393,6 +484,13 @@ void MainWindow::createActions()
       stopRemoteControl();
   });
   fileMenu->addAction(remoteControlAction);
+
+  // Run a python script (usdstudio.app + usdstudio.gui bridge) against the
+  // current document. Scripts live next to the executable in <exe>/scripts.
+  QAction *runScriptAction = new QAction(tr("&Run Python Script..."), this);
+  runScriptAction->setStatusTip(tr("Pick and run a python script against the current document"));
+  connect(runScriptAction, &QAction::triggered, this, &MainWindow::runPythonScript);
+  fileMenu->addAction(runScriptAction);
 
 
 
@@ -562,6 +660,18 @@ void MainWindow::createDockWindows()
   setTabPosition(Qt::AllDockWidgetAreas, QTabWidget::North);
   tabifyDockWidget(dock, historyDock);
   dock->raise();
+
+  // Script Output ==================================================================================================
+  // Shows what the python scripts print (stdout/stderr and usdstudio.gui.log).
+  logList = new QPlainTextEdit(this);
+  logList->setReadOnly(true);
+  logList->setMaximumBlockCount(2000);
+  logList->setLineWrapMode(QPlainTextEdit::NoWrap);
+  QDockWidget *logDock = new QDockWidget(tr("Script Output"), this);
+  logDock->setAllowedAreas(Qt::BottomDockWidgetArea);
+  logDock->setWidget(logList);
+  addDockWidget(Qt::BottomDockWidgetArea, logDock);
+  tabifyDockWidget(historyDock, logDock);
 }
 
 void MainWindow::writeSettings()

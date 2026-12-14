@@ -39,3 +39,8 @@ bool runPythonFile(const std::string& path, std::string* error = nullptr);
 // run scripts through these, so an AI front-end and a user drive the same
 // interpreter and the same undo history.
 void registerPythonCommands(CommandRegistry& commands, AppContext& context);
+
+// Makes C++ errors carry UsdStudio's error categories into python exceptions
+// (see CommandError). Every usdstudio module installs this when it is imported;
+// it is process wide and safe to call more than once.
+void installPythonErrorTranslators();

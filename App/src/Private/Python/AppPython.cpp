@@ -14,6 +14,7 @@
 
 #include "pxr/external/boost/python.hpp"
 
+#include "pxr/base/gf/vec3d.h"
 #include "pxr/base/tf/token.h"
 #include "pxr/usd/sdf/path.h"
 #include "pxr/usd/usd/prim.h"
@@ -167,6 +168,23 @@ bp::object definePrim(const std::string& pathText, const std::string& typeName)
 
 bp::object defineUntypedPrim(const std::string& pathText) { return definePrim(pathText, {}); }
 
+// Authors the translate op through a command, so a script move lands in the
+// same undo stack as the UI and refreshes the scene graph.
+void translatePrim(const std::string& pathText, double x, double y, double z)
+{
+    history().executeAndPush(
+        std::make_unique<PrimTranslateCommand>(document(), pathText, GfVec3d(x, y, z)));
+}
+
+// Accepts the pxr.Usd.Prim a traversal or usdstudio.gui handed out. Distinct
+// name because Boost.Python takes one function pointer per bp::def.
+void translatePrimObject(const UsdPrim& prim, double x, double y, double z)
+{
+    if (!prim)
+        throw CommandError::invalidValue("The given prim is not valid.");
+    translatePrim(prim.GetPath().GetAsString(), x, y, z);
+}
+
 bool undo() { return history().undo(); }
 bool redo() { return history().redo(); }
 bool canUndo() { return history().canUndo(); }
@@ -199,8 +217,7 @@ void defineModule()
 
     // Reports document errors as python exceptions instead of letting a C++
     // exception escape through the interpreter.
-    bp::register_exception_translator<CommandError>(&translateCommandError);
-    bp::register_exception_translator<std::exception>(&translateStdException);
+    installPythonErrorTranslators();
 
     bp::def("new_document", &newDocument,
         "new_document()\n\nReplace the document with a fresh, empty in-memory stage. Undoable.");
@@ -226,6 +243,13 @@ void defineModule()
         "define_prim(path, type_name)\n\nDefine (or activate) a prim. Undoable.");
     bp::def("define_prim", &defineUntypedPrim,
         "define_prim(path)\n\nDefine an untyped prim. Undoable.");
+
+    bp::def("translate", &translatePrim,
+        "translate(path, x, y, z)\n\nSet an absolute translate op on the prim at a path.\n"
+        "Undoable, and the Scene Graph dock updates like for a user edit.");
+    bp::def("translate", &translatePrimObject,
+        "translate(prim, x, y, z)\n\nSame, for a pxr.Usd.Prim from stage traversal or\n"
+        "usdstudio.gui.get_selection().");
 
     bp::def("undo", &undo, "undo()\n\nUndo the last document edit; False when there is none.");
     bp::def("redo", &redo, "redo()\n\nRedo the last undone edit; False when there is none.");
@@ -258,6 +282,17 @@ PyObject* initModule()
     return bp::detail::init_module(moduleDef, &defineModule);
 }
 } // namespace
+
+void installPythonErrorTranslators()
+{
+    static bool installed = false;
+    if (installed)
+        return;
+    installed = true;
+
+    bp::register_exception_translator<CommandError>(&translateCommandError);
+    bp::register_exception_translator<std::exception>(&translateStdException);
+}
 
 void registerPythonModule(AppContext& context)
 {
