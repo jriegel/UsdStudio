@@ -104,6 +104,11 @@ file for anything longer than a line.
   user sees, shares the user's undo stack, and both `usdstudio.app` and
   `usdstudio.gui` are importable. Without `--remote` it runs in the CLI process
   on a fresh document, where only `usdstudio.app` exists.
+* The running GUI also has an interactive *Python Console* dock (View > Python
+  Console) pre-importing `app`, `gui` and the main `pxr` modules - the same
+  interpreter, document and undo history, but for a human typing at a `>>>`
+  prompt. It is not reachable through the pipe; keep using `python.exec` /
+  `python.run` for automation.
 * `usdstudio.app`: `new_document`, `load`, `save`, `is_modified`, `file_name`,
   `stage`, `root_prim`, `prim_at`, `define_prim`, `translate`, `undo`, `redo`,
   `can_undo`, `can_redo`, `log`.

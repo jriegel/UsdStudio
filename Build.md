@@ -230,6 +230,30 @@ exists in the GUI process, hence `--remote` for selection scripts. Scripts run
 with `__file__` set and the script's own directory importable, so they can find
 their helpers.
 
+### Interactive console
+
+The *Python Console* dock (View > Python Console, tabified with *Script Output*
+in the bottom area) is a real `>>>` prompt on the live document:
+`Base\src\*\Python\PythonRepl.*` drives python's own `code.InteractiveConsole`
+and `rlcompleter` modules, and `Gui\Src\*\Python\PythonConsoleWidget.*` is the
+`QPlainTextEdit` in front of it. The first line starts the interpreter and
+imports `usdstudio.app as app`, `usdstudio.gui as gui` and
+`Usd, UsdGeom, Gf, Sdf` from `pxr`, so typing
+`[p.GetPath() for p in app.stage().Traverse()]` is a complete answer.
+
+* `Tab` completes (one candidate inserts, several insert the common prefix and
+  list the rest), `Up`/`Down` walk the typed history, `Escape` or `Ctrl+C` drops
+  a half-written block, and pasting several lines runs them one by one - an
+  indented block stays open until a blank line, exactly like a terminal.
+* The prompt executes in the interpreter's `__main__` namespace, so what a
+  script put there is visible at the prompt and the other way round.
+* What a line printed is captured for that line only, so console text never ends
+  up in the *Script Output* dock; `exit()` is reported as `SystemExit` instead
+  of closing the application.
+* `Gui\Tests\PythonConsoleTests.cpp` covers the prompt, multi-line blocks,
+  completion, history, pasting, and that the prompt edits the real document and
+  selection.
+
 The interesting part is that the bridge hands out *genuine* `pxr` python
 objects: `App` links OpenUSD's own Boost.Python, whose single global type
 registry already knows `UsdPrim`/`UsdStageRefPtr`, so `app.stage()`,

@@ -34,6 +34,7 @@
 #include "../Public/HydraViewerWindow.h"
 #include "../Public/HydraViewportItem.h"
 #include "../Public/Python/GuiPython.h"
+#include "../Public/Python/PythonConsoleWidget.h"
 
 using namespace std;
 using namespace chrono_literals;
@@ -672,6 +673,31 @@ void MainWindow::createDockWindows()
   logDock->setWidget(logList);
   addDockWidget(Qt::BottomDockWidgetArea, logDock);
   tabifyDockWidget(historyDock, logDock);
+
+  // Python Console ==================================================================================================
+  // An interactive ">>>" prompt on the live document (see PythonConsoleWidget):
+  // completion and block handling come from python's own code/rlcompleter
+  // modules, so 'app.', 'gui.' and every pxr type complete like a real terminal.
+  // Created eagerly, but the interpreter only starts on the first line typed.
+  pythonConsole = new PythonConsoleWidget(this);
+  QDockWidget *consoleDock = new QDockWidget(tr("Python Console"), this);
+  consoleDock->setAllowedAreas(Qt::BottomDockWidgetArea);
+  consoleDock->setWidget(pythonConsole);
+  consoleDock->setStatusTip(tr("Interactive python prompt (usdstudio.app, usdstudio.gui and pxr)"));
+  addDockWidget(Qt::BottomDockWidgetArea, consoleDock);
+  tabifyDockWidget(logDock, consoleDock);
+  consoleDock->raise();
+
+  // A console line can author prims or move the selection, so the docks follow
+  // it exactly like they follow a script run or a remote CLI operation.
+  connect(pythonConsole, &PythonConsoleWidget::lineExecuted, this, [this]() {
+    refreshHistoryView();
+    updateDocumentUi();
+  });
+
+  QAction *consoleAction = consoleDock->toggleViewAction();
+  consoleAction->setStatusTip(tr("Show or hide the interactive python prompt"));
+  viewMenu->addAction( consoleAction );
 }
 
 void MainWindow::writeSettings()

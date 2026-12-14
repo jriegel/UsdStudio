@@ -18,6 +18,7 @@ set( ProjectSources
 	Private/HydraDefaultLight.cpp
 	Private/ViewerVulkanInstance.cpp
 	Private/Python/GuiPython.cpp
+	Private/Python/PythonConsoleWidget.cpp
 	#Private/viewitem.cpp
 	#Private/scene.cpp
 	Private/resources.qrc
@@ -34,6 +35,7 @@ set( ProjectHeaders
 	Public/HydraCameraController.h
 	Public/HydraDefaultLight.h
 	Public/Python/GuiPython.h
+	Public/Python/PythonConsoleWidget.h
 	Private/HydraViewportRenderer.h
 	Private/HydraAovSource.h
 	Private/ViewerVulkanInstance.h

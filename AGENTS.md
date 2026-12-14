@@ -63,6 +63,17 @@ USDStudio is a Qt C++ app which utilize the OpenUSD library to load, view and ch
   `Gui/Tests/GuiPythonTests.cpp`, so it is testable headless). CLI commands
   `python.exec <code>` / `python.run <script>`; examples live in
   `Data/Scripts`.
+  Interactive prompt: `Base/src/{Public,Private}/Python/PythonRepl.*` wraps
+  python's own `code.InteractiveConsole` and `rlcompleter` through the raw
+  CPython C-API (Base links only `Python3::Python`, never Boost.Python) and
+  `Gui/Src/{Public,Private}/Python/PythonConsoleWidget.*` is the
+  `QPlainTextEdit`-based *Python Console* dock in front of it - append-only view,
+  `>>> `/`... ` prompts, Tab completion, Up/Down history, multi-line paste,
+  seeded with `usdstudio.app`, `usdstudio.gui` and the main `pxr` modules. It
+  executes in the interpreter's `__main__` dict and captures each line's output
+  by swapping `sys.stdout`/`sys.stderr`, so console text never reaches the
+  engine's output handler (nor the CLI's stdout contract) and `exit()` cannot
+  close the app. `Gui/Tests/PythonConsoleTests.cpp` covers it.
   Pxr interop: those modules are built with *OpenUSD's own* Boost.Python
   (`pxr/external/boost/python.hpp`, the name-mangled `pxr_boost` namespace), so
   `bp::object(prim)` returns a genuine `pxr.Usd.Prim` and the whole USD python

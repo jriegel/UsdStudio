@@ -30,6 +30,7 @@ QT_END_NAMESPACE
 class SceneTreeView;
 class UsdStageModel;
 class BreadcrumbBar;
+class PythonConsoleWidget;
 class CliServer;
 class HydraViewerWindow;
 class CommandHistory;
@@ -129,6 +130,7 @@ private:
   QTableView *slidesTableView = nullptr;
   QTableView *animationTableView = nullptr;
   QPlainTextEdit *logList = nullptr;
+  PythonConsoleWidget *pythonConsole = nullptr;
   QLineEdit *searchInput = nullptr;
   QTimer *searchDebounce = nullptr;
 

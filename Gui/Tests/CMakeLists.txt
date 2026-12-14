@@ -251,3 +251,39 @@ if(WIN32)
     COMMAND_EXPAND_LISTS
   )
 endif()
+
+# Python Console dock: prompt semantics (blocks, history, completion) plus the
+# document/selection access the console exposes. Widget-level, so it needs a
+# QApplication and runs on an interactive session only.
+add_executable( PythonConsoleTests
+	PythonConsoleTests.cpp
+)
+
+set_property(TARGET PythonConsoleTests PROPERTY CXX_STANDARD 20)
+
+target_link_libraries(PythonConsoleTests PRIVATE
+	UsdStudioGuiLib
+	UsdStudioAppLib
+	Qt6::Core
+	Qt6::Gui
+	Qt6::Widgets
+)
+
+set_target_properties(PythonConsoleTests PROPERTIES
+          ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib"
+          LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib"
+          RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
+          )
+
+# The prompt runs the real interpreter, so it needs the deployed runtime.
+usdstudio_deploy_python(PythonConsoleTests)
+
+add_test(NAME PythonConsoleTests COMMAND PythonConsoleTests)
+
+if(WIN32)
+  add_custom_command(TARGET PythonConsoleTests POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+      $<TARGET_RUNTIME_DLLS:PythonConsoleTests> $<TARGET_FILE_DIR:PythonConsoleTests>
+    COMMAND_EXPAND_LISTS
+  )
+endif()
