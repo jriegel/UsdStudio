@@ -21,6 +21,7 @@
 #include "pxr/imaging/hd/aov.h"
 #include "pxr/imaging/hd/renderBuffer.h"
 #include "pxr/imaging/hd/tokens.h"
+#include "pxr/imaging/hdx/pickTask.h"
 #include "pxr/imaging/hgi/tokens.h"
 #include "pxr/usd/usd/prim.h"
 #include "pxr/usd/usd/stage.h"
@@ -341,11 +342,14 @@ void HydraViewportRenderer::runPick()
     if (!_engine || !_state.stage)
         return;
 
-    // Nearest-to-camera resolution inside the narrowed pick frustum; the
+    // Nearest-to-center resolution inside the narrowed pick frustum; the
     // hit path is the USD (stage) path of the picked prim, usable directly
-    // by the scene graph model.
+    // by the scene graph model. Note: PickParams has an empty resolveMode
+    // by default and the pick task rejects it, so it must be set explicitly.
+    UsdImagingGLEngine::PickParams pickParams;
+    pickParams.resolveMode = HdxPickTokens->resolveNearestToCenter;
     UsdImagingGLEngine::IntersectionResultVector hits;
-    _engine->TestIntersection(UsdImagingGLEngine::PickParams(),
+    _engine->TestIntersection(pickParams,
                               _state.pickView, _state.pickProjection,
                               _state.stage->GetPseudoRoot(),
                               UsdImagingGLRenderParams(), &hits);

@@ -328,8 +328,11 @@ void MainWindow::onTreeSelectionChanged()
 
 void MainWindow::onViewportPick(const QString &path, bool append)
 {
+  // A miss is forwarded as an empty path; keep it as the invalid SdfPath
+  // (constructing SdfPath("") would log an ill-formed path warning).
+  const SdfPath prim = path.isEmpty() ? SdfPath() : SdfPath(path.toStdString());
   if (selectionManager)
-    selectionManager->applyPick(SdfPath(path.toStdString()), append);
+    selectionManager->applyPick(prim, append);
 }
 
 void MainWindow::syncViewsFromSelection()
