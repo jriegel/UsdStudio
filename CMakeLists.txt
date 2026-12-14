@@ -24,9 +24,6 @@ endif()
 # Find includes in corresponding build directories
 set(CMAKE_INCLUDE_CURRENT_DIR ON) 
 
-
-#find_package (Python3 REQUIRED COMPONENTS Interpreter Development)
-
 set(OPENUSD_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/OpenUsd_Build_Release")
 if(NOT EXISTS "${OPENUSD_ROOT}/pxrConfig.cmake")
   message(FATAL_ERROR
@@ -75,6 +72,16 @@ target_link_libraries(UsdStudioOpenUSD INTERFACE
   work
 )
 
+# Embedded python scripting. pxrConfig.cmake already located the interpreter
+# OpenUSD was built against (it requires Python3 3.13 EXACT), and that is the
+# only ABI the prebuilt pxr python bindings (_usd.pyd & friends) can load - so
+# the app embeds that same interpreter instead of a vcpkg one. vcpkg's python3
+# port would pin 3.12 and break both; see Build.md.
+find_package(Python3 REQUIRED COMPONENTS Interpreter Development)
+message(STATUS "Embedded python: ${Python3_EXECUTABLE} (${Python3_VERSION})")
+
+include(Base/cmake/UsdStudioPython.cmake)
+
 if(BUILD_GUI)
   foreach(usd_target IN ITEMS hd hdSt hgi usdImaging usdImagingGL)
     if(NOT TARGET ${usd_target})
@@ -121,7 +128,7 @@ endif()
 
 
 # Base libraries and tools =====================================================================
-#add_subdirectory(Base)
+add_subdirectory(Base)
 
 # All the Visual components =====================================================================
 add_subdirectory(App)
