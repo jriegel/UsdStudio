@@ -5,6 +5,7 @@
 // script output and errors reach the application.
 
 #include "Python/PythonEngine.h"
+#include "Python/PythonRepl.h"
 
 #include <algorithm>
 #include <cctype>
@@ -18,6 +19,7 @@
 
 using UsdStudio::Base::GilGuard;
 using UsdStudio::Base::PythonEngine;
+using UsdStudio::Base::PythonRepl;
 
 namespace
 {
@@ -227,6 +229,64 @@ print('PYTHONPATH:' + repr([p for p in sys.path
               "a missing script file is reported");
     }
     std::filesystem::remove_all(scripts);
+
+    // The interactive prompt: what the GUI console feeds to it line by line.
+    {
+        PythonRepl repl;
+        std::string replError;
+        check(repl.start(&replError), "the REPL starts");
+        check(repl.isStarted(), "the REPL reports itself as running");
+
+        auto out = repl.push("x = 40 + 2");
+        check(!out.more && out.output.empty(), "an assignment asks for nothing");
+        out = repl.push("print(x)");
+        check(!out.more && trimmed(out.output) == "42", "state survives between lines: " + out.output);
+
+        // Multi-line blocks: the REPL asks for more input until a blank line.
+        out = repl.push("for i in range(2):");
+        check(out.more, "a block header asks for the body");
+        out = repl.push("    print(i)");
+        check(out.more, "an indented line keeps the block open");
+        out = repl.push("");
+        check(!out.more && contains(out.output, "0") && contains(out.output, "1"),
+              "a blank line runs the block: " + out.output);
+
+        // A stack trace shows up in the console, not in the log dock, and the
+        // prompt stays usable.
+        out = repl.push("1/0");
+        check(!out.more && contains(out.output, "ZeroDivisionError"),
+              "exceptions are shown in the console: " + out.output);
+        out = repl.push("exit()");
+        check(contains(out.output, "SystemExit"), "exit() is reported instead of killing the app: " + out.output);
+        out = repl.push("1+1");
+        check(trimmed(out.output) == "2", "the REPL survives exit()");
+
+        // The prompt shares the interpreter's globals, so scripts, commands and
+        // the console all see the same 'usdstudio' world.
+        check(engine.runString("shared_value = 7", &replError), "a script runs");
+        out = repl.push("print(shared_value)");
+        check(trimmed(out.output) == "7", "the console sees the interpreter's globals: " + out.output);
+        out = repl.push("console_value = 'from the prompt'");
+        RunResult fromScript = run(engine, "print(console_value)");
+        check(fromScript.ok && contains(fromScript.output, "from the prompt"),
+              "the interpreter sees what the console defined");
+
+        // Tab completion (rlcompleter).
+        std::vector<std::string> matches = repl.complete("pri");
+        check(std::find(matches.begin(), matches.end(), "print(") != matches.end(),
+              "a global name completes");
+        check(!repl.complete("s").empty(), "prefixes offer matches");
+        check(repl.complete("").empty(), "an empty word is not completed");
+        std::string seedOutput;
+        repl.seed({"import math"}, &seedOutput);
+        check(repl.complete("math.").size() > 3, "seed imports land in the console namespace");
+
+        // Interrupting (Ctrl+C) never leaves a half open block behind.
+        repl.push("if True:");
+        repl.interrupt();
+        out = repl.push("print('back')");
+        check(!out.more && contains(out.output, "back"), "interrupt() cancels an open block");
+    }
 
     // Driven from another thread (the GUI case).
     {

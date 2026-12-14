@@ -2,6 +2,7 @@
 
 add_library(UsdStudioBaseLib STATIC
     Private/Python/PythonEngine.cpp
+    Private/Python/PythonRepl.cpp
 )
 
 target_include_directories(UsdStudioBaseLib PUBLIC
