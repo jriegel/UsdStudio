@@ -96,7 +96,12 @@ default light reaches both delegates (it skips with exit code 0 when no
 renderer plugin tree or no Vulkan device is available);
 `SelectionManagerTests` covers the shared selection truth (`SelectionManager`
 pick/rebind rules, the tree<->manager bridge MainWindow uses, and the
-click-to-pick-frustum math in `HydraCameraController`). All of these need the
+click-to-pick-frustum math in `HydraCameraController`); `ViewportPickTests`
+renders a quad stage offscreen through `hdStorm` and proves the whole click
+path end to end - `pickMatrices` + `TestIntersection` hit the right prim and
+`SetSelected` (with `UsdImagingGLRenderParams::highlight = true`) visibly
+changes the rendered image (skips with exit code 0 without a Vulkan device or
+plugin tree). All of these need the
 Release configuration built first.
 
 The OpenUSD build installed by `ThirdParty\BuildUsd.bat` includes OpenSubdiv.

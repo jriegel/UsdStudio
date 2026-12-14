@@ -319,3 +319,38 @@ endif()
       COMMAND_EXPAND_LISTS
     )
   endif()
+
+# Viewport picking: drives the real UsdImagingGLEngine over HgiVulkan and
+# checks the exact pickMatrices()+TestIntersection() sequence runPick() uses,
+# plus the SetSelected highlight. Skips (exit 0) without Vulkan or plugins.
+add_executable( ViewportPickTests
+	ViewportPickTests.cpp
+)
+
+set_property(TARGET ViewportPickTests PROPERTY CXX_STANDARD 20)
+
+target_link_libraries(ViewportPickTests PRIVATE
+	UsdStudioGuiLib
+	UsdStudioAppLib
+	Qt6::Core
+	Qt6::Gui
+)
+
+# hdStorm is dlopen'ed; the app deploys the plugin tree next to the bin.
+add_dependencies(ViewportPickTests UsdStudio)
+
+set_target_properties(ViewportPickTests PROPERTIES
+          ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib"
+          LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib"
+          RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
+          )
+
+add_test(NAME ViewportPickTests COMMAND ViewportPickTests)
+
+if(WIN32)
+  add_custom_command(TARGET ViewportPickTests POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+      $<TARGET_RUNTIME_DLLS:ViewportPickTests> $<TARGET_FILE_DIR:ViewportPickTests>
+    COMMAND_EXPAND_LISTS
+  )
+endif()

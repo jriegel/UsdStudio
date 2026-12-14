@@ -418,6 +418,10 @@ void HydraViewportRenderer::render(QRhiCommandBuffer* cb)
             // The viewer always injects a default light (see updateDefaultLight),
             // so shade with it instead of the unlit fallback.
             params.enableLighting = true;
+            // Selection highlighting is opt-in: the engine feeds
+            // UsdImagingGLRenderParams::highlight into the task controller's
+            // SetEnableSelection each frame, and it defaults to false.
+            params.highlight = true;
             params.drawMode = UsdImagingGLDrawMode::DRAW_GEOM_SMOOTH;
             _engine->Render(_state.stage->GetPseudoRoot(), params);
         }

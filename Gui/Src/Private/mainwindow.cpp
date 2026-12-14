@@ -349,14 +349,23 @@ void MainWindow::syncViewsFromSelection()
     sel->clear();
     const QItemSelectionModel::SelectionFlags flags =
         QItemSelectionModel::Select | QItemSelectionModel::Rows;
+    QModelIndex firstSelected;
     for (const SdfPath &path : selectionManager->selected())
     {
       // Realizes the rows on the way down; prims hidden by the scene filter
       // or missing from the stage have no row and stay unhighlighted there.
       const QModelIndex index = stageModel->indexForPath(path);
       if (index.isValid())
+      {
         sel->select(index, flags);
+        if (!firstSelected.isValid())
+          firstSelected = index;
+      }
     }
+    // A selection made elsewhere (3D pick, script) is only visible in the
+    // tree if the row is scrolled into view.
+    if (firstSelected.isValid())
+      sceneTreeView->scrollTo(firstSelected);
     applyingSelectionFromManager = false;
   }
 
