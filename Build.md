@@ -101,7 +101,11 @@ renders a quad stage offscreen through `hdStorm` and proves the whole click
 path end to end - `pickMatrices` + `TestIntersection` hit the right prim and
 `SetSelected` (with `UsdImagingGLRenderParams::highlight = true`) visibly
 changes the rendered image (skips with exit code 0 without a Vulkan device or
-plugin tree). All of these need the
+plugin tree); `PropertyPanelTests` covers the Qt-free prim property model
+(`PrimProperties`: sections, schema/custom attribute rows, value round-trips
+for every editable value type); `PropertyDockTests` drives the *Properties*
+dock widget itself (section rebuilds, editors, the authored checkbox emitting
+`attr.clear`, combo commits emitting `attr.set`). All of these need the
 Release configuration built first.
 
 The OpenUSD build installed by `ThirdParty\BuildUsd.bat` includes OpenSubdiv.
@@ -290,6 +294,34 @@ Graph dock has selected. `USDSTUDIO_DEMO_SCENE` and `USDSTUDIO_DEMO_OUTPUT`
 select the input file and the output file; python snapshots `os.environ` when
 the interpreter starts, so set them before launching. `Gui\Tests\GuiPythonTests.cpp`
 runs both scripts, so a broken example fails the test suite.
+
+## Prim Properties dock
+
+The *Properties* dock (View > Properties, right dock area) shows the first
+selected prim like the Isaac Sim property panel: a sticky header with the
+prim's name, type and path, then collapsible sections grouping the prim's
+attributes by schema (Imageable, Xform, Mesh, custom attributes ...). The
+data layer is Qt-free (`Gui\Src\*\Properties\PrimProperties.*`); the dock
+(`Gui\Src\*\Properties\PropertyDock.*`) only keeps a stage handle and the
+selected `SdfPath`, so it never caches prim or attribute handles across
+`ObjectsChanged` refreshes.
+
+* Every authored value gets an editor matched to its type: bool checkbox,
+  int/double spin boxes, tuple editors (per-component spin boxes for
+  `GfVec`/`GfQuat`/`GfMatrix` style types), line edits for string/token, and
+  combo boxes where the schema declares `allowedTokens` (e.g. `purpose`,
+  `visibility`). Unschema'd schema attributes stay editable - writing authors
+  the opinion on demand.
+* The check box at the right of a row marks an *authored* value; unchecking
+  it clears the opinion (for custom attributes it removes the property).
+* Edits commit on focus-out / Enter and go through the regular command
+  history as `attr.set` (existing command) or `attr.clear` (new command:
+  clears the value opinion of schema attributes, removes custom attributes,
+  undo restores the exact previous value). Ctrl+Z restores values; the dock
+  rebuilds itself from `UsdNotice::ObjectsChanged`, preserving collapsed
+  sections and in-progress editor text.
+* Oversized text values and unsupported types are shown read-only; relationships
+  and `xformOpOrder` are on the read-mostly list for now.
 
 
 Install a C++ compiler, CMake 3.30 or newer, Python 3 with development

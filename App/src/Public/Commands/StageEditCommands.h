@@ -8,6 +8,7 @@
 #include "pxr/base/vt/array.h"
 #include "pxr/base/vt/value.h"
 #include "pxr/usd/sdf/path.h"
+#include "pxr/usd/sdf/valueTypeName.h"
 
 #include <array>
 #include <string>
@@ -78,6 +79,42 @@ private:
 
     bool createdAttribute_ = false;
     bool hadPreviousValue_ = false;
+    pxr::VtValue previousValue_;
+};
+
+// Removes a locally authored attribute value. Registration is
+// "attr.clear <primPath> <attrName>".
+//
+// For a schema attribute this leaves the attribute in place with no authored
+// value (the prim falls back to the schema default); for an attribute no
+// schema contributes (custom ones), the attribute is removed outright, which
+// is what unchecking an entry in the Properties dock means. Undo restores the
+// exact previous value (re-creating a removed attribute with its old type).
+class AttrClearCommand : public ICommand
+{
+public:
+    AttrClearCommand(Document& document, std::string primPathText, std::string attrNameText);
+
+    // Throws CommandError when the prim/attribute is missing or the attribute
+    // has no locally authored value.
+    void execute() override;
+    void undo() override;
+    std::string description() const override;
+
+    static constexpr std::array<std::string_view, 2> argNames()
+    {
+        return { "primPath", "attrName" };
+    };
+
+private:
+    Document& document_;
+    pxr::SdfPath primPath_;
+    pxr::TfToken attrName_;
+
+    // Undo state, captured during execute().
+    bool hadValue_ = false;
+    bool removedAttribute_ = false;
+    pxr::SdfValueTypeName previousType_;
     pxr::VtValue previousValue_;
 };
 

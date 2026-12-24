@@ -36,6 +36,7 @@
 #include "../Public/Selection/SelectionManager.h"
 #include "../Public/Python/GuiPython.h"
 #include "../Public/Python/PythonConsoleWidget.h"
+#include "../Public/Properties/PropertyDock.h"
 
 using namespace std;
 using namespace chrono_literals;
@@ -62,6 +63,15 @@ MainWindow::MainWindow(QString versionString)
     selectionManager = std::make_unique<SelectionManager>(this);
     connect(selectionManager.get(), &SelectionManager::selectionChanged,
             this, &MainWindow::syncViewsFromSelection);
+    // The Properties dock inspects the first selected prim (v1 of the dock
+    // edits one prim at a time; the header shows how many are selected).
+    connect(selectionManager.get(), &SelectionManager::selectionChanged, this, [this]() {
+        if (!propertyDock)
+            return;
+        const pxr::SdfPathVector& sel = selectionManager->selected();
+        propertyDock->setPrimPath(sel.empty() ? pxr::SdfPath() : sel.front());
+        propertyDock->setSelectionCount(static_cast<int>(sel.size()));
+    });
 
     // Register the 'usdstudio.gui' python module before the interpreter is
     // initialized (first use: runPythonScript, python.exec/python.run).
@@ -239,6 +249,11 @@ void MainWindow::updateDocumentUi()
   // on the new stage; setStage prunes the rest (emitting selectionChanged).
   if (selectionManager)
     selectionManager->setStage(document ? document->getStage() : pxr::UsdStageRefPtr());
+
+  // The Properties dock rebuilds from the (possibly new) stage on every
+  // document change: command, undo, python or remote edit all end here.
+  if (propertyDock)
+    propertyDock->setStage(document ? document->getStage() : pxr::UsdStageRefPtr());
 
   // The Hydra viewer re-syncs its stage (and auto-frames) on every document
   // change: open/undo/redo may swap the UsdStage behind the same Document.
@@ -795,6 +810,40 @@ void MainWindow::createDockWindows()
   QAction *consoleAction = consoleDock->toggleViewAction();
   consoleAction->setStatusTip(tr("Show or hide the interactive python prompt"));
   viewMenu->addAction( consoleAction );
+
+  // Properties =================================================================================================
+  // Isaac-Sim-style inspector for the selected prim (PropertyDock.h): the
+  // Qt-free PrimProperties layer decides the sections, every edit is emitted
+  // as a request and run here through the registered attr.set / attr.clear
+  // commands, i.e. onto the same undo stack as everything else.
+  propertyDock = new PropertyDock(this);
+  QDockWidget *propsDock = new QDockWidget(tr("Properties"), this);
+  propsDock->setAllowedAreas(Qt::AllDockWidgetAreas);
+  propsDock->setWidget(propertyDock);
+  propsDock->setStatusTip(tr("Properties of the selected prim"));
+  addDockWidget(Qt::RightDockWidgetArea, propsDock);
+
+  connect(propertyDock, &PropertyDock::attrSetRequested, this,
+          [this](const QString& path, const QString& attr, const QString& value, const QString& type) {
+    const std::array<std::string, 4> args{ path.toStdString(), attr.toStdString(),
+                                           value.toStdString(), type.toStdString() };
+    std::vector<std::string_view> views;
+    for (const std::string& a : args)
+      views.push_back(a);
+    runCommand(commandRegistry->create("attr.set", std::span<const std::string_view>(views)));
+  });
+  connect(propertyDock, &PropertyDock::attrClearRequested, this,
+          [this](const QString& path, const QString& attr) {
+    const std::array<std::string, 2> args{ path.toStdString(), attr.toStdString() };
+    std::vector<std::string_view> views;
+    for (const std::string& a : args)
+      views.push_back(a);
+    runCommand(commandRegistry->create("attr.clear", std::span<const std::string_view>(views)));
+  });
+
+  QAction *propsAction = propsDock->toggleViewAction();
+  propsAction->setStatusTip(tr("Show or hide the prim property editor"));
+  viewMenu->addAction( propsAction );
 }
 
 void MainWindow::writeSettings()

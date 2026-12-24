@@ -309,6 +309,42 @@ int main()
     }
 
     {
+        // Schema attribute: attr.clear drops the value opinion, the prim
+        // falls back to the default; undo restores the authored value.
+        const Result r = kitchen({ "attr.set " + kStove + " visibility hidden token",
+                                   "attr.clear " + kStove + " visibility",
+                                   "attr.get " + kStove + " visibility",
+                                   "history.undo",
+                                   "attr.get " + kStove + " visibility" });
+        check(r.code == ExitOk, "clearing a schema attribute and undoing it runs cleanly");
+        const std::vector<std::string> rows = lines(r.out);
+        check(contains(rows[2], "\"cmd\":\"attr.clear\""), "attr.clear is a registered command");
+        check(contains(rows[3], "\"authored\":false") && contains(rows[3], "\"hasValue\":true"),
+              "the schema attribute falls back to its default value");
+        check(contains(rows[5], "\"value\":\"hidden\""), "history.undo restores the cleared value");
+    }
+
+    {
+        // Custom attribute: attr.clear removes it entirely (get then fails);
+        // undo re-creates it with the exact previous value.
+        const Result r = kitchen({ "attr.set " + kStove + " cliClear 3.5 float",
+                                   "attr.clear " + kStove + " cliClear",
+                                   "attr.get " + kStove + " cliClear",
+                                   "history.undo",
+                                   "attr.get " + kStove + " cliClear" });
+        check(r.code == ExitNotFound, "the removed custom attribute is gone after attr.clear");
+        const std::vector<std::string> rows = lines(r.out);
+        check(contains(rows[3], "\"code\":\"notFound\""), "and 'attr.get' reports it");
+        check(contains(rows[5], "\"value\":3.5"), "undo re-created the custom attribute with its value");
+    }
+
+    {
+        const Result r = kitchen({ "attr.clear " + kStove + " visibility" });
+        check(r.code == ExitFailed, "clearing an unauthored attribute exits 5");
+        check(contains(r.out, "\"code\":\"precondition\""), "and reports the precondition");
+    }
+
+    {
         const Result r = kitchen({ "attr.set " + kStove + " cliBad notatype 1" });
         check(r.code == ExitInvalidValue, "an unknown value type exits 3");
         check(contains(r.out, "\"code\":\"invalidValue\""), "and reports invalidValue");

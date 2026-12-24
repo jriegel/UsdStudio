@@ -46,6 +46,12 @@ void registerAppCommands(CommandRegistry& commands, QueryRegistry& queries, AppC
         &context.document,
         CommandRegistry::OptionalTrailingArgs{ 1 });
 
+    commands.registerCommand<AttrClearCommand, Document, std::string, std::string>(
+        "attr.clear",
+        "Drop a locally authored attribute value: schema attributes fall back to their default, "
+        "custom attributes are removed. Undo restores the exact previous value.",
+        &context.document);
+
     // The 'usdstudio.app' module must be registered before the interpreter
     // starts, so it happens here: every frontend that can run a script
     // registers its commands first.

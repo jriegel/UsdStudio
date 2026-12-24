@@ -210,6 +210,99 @@ std::string AttrSetCommand::description() const
 }
 
 // ------------------------------------------------------------------
+// AttrClearCommand
+// ------------------------------------------------------------------
+
+AttrClearCommand::AttrClearCommand(Document& document, std::string primPathText, std::string attrNameText)
+    : document_(document)
+    , primPath_(std::string(primPathText))
+    , attrName_(std::string(attrNameText))
+{
+}
+
+void AttrClearCommand::execute()
+{
+    UsdStageRefPtr stage = stageOrThrow(document_, "clear an attribute");
+
+    UsdPrim prim = stage->GetPrimAtPath(primPath_);
+    if (!prim)
+    {
+        throw CommandError::notFound("No prim at path '" + primPath_.GetAsString() + "'.",
+            "Try 'stage.find <name>' or 'stage.children /' to locate the prim.");
+    }
+
+    UsdAttribute attr = prim.GetAttribute(attrName_);
+    if (!attr)
+    {
+        throw CommandError::notFound("Prim '" + primPath_.GetAsString() + "' has no attribute '" +
+            attrName_.GetString() + "'.",
+            "Run 'attr.list " + primPath_.GetAsString() + "'.");
+    }
+
+    if (!attr.HasAuthoredValue())
+    {
+        throw CommandError::precondition(
+            "Attribute '" + attrName_.GetString() + "' on '" + primPath_.GetAsString() +
+            "' has no authored value to clear.",
+            "Only locally authored values can be cleared; the rest already come from the schema.");
+    }
+
+    // Capture the composed value so undo can restore it exactly.
+    attr.Get(&previousValue_);
+    hadValue_ = !previousValue_.IsEmpty();
+    previousType_ = attr.GetTypeName();
+
+    if (static_cast<bool>(prim.GetPrimDefinition().GetAttributeDefinition(attrName_)))
+    {
+        // Schema-backed: keep the attribute, drop the value opinion so the
+        // default shows again (the Properties dock checkbox unchecks).
+        if (!attr.Clear())
+        {
+            throw CommandError::failed("Could not clear '" + attrName_.GetString() + "' on '" +
+                primPath_.GetAsString() + "'.", "The edit target may be read-only.");
+        }
+    }
+    else
+    {
+        // Custom attribute: unauthoring removes it entirely.
+        removedAttribute_ = true;
+        if (!prim.RemoveProperty(attrName_))
+        {
+            throw CommandError::failed("Could not remove '" + attrName_.GetString() + "' from '" +
+                primPath_.GetAsString() + "'.", "The edit target may be read-only.");
+        }
+    }
+}
+
+void AttrClearCommand::undo()
+{
+    UsdStageRefPtr stage = document_.getStage();
+    if (!stage)
+        return;
+
+    UsdPrim prim = stage->GetPrimAtPath(primPath_);
+    if (!prim)
+        return;
+
+    if (removedAttribute_)
+    {
+        UsdAttribute attr = prim.CreateAttribute(attrName_, previousType_);
+        if (attr && hadValue_)
+            attr.Set(previousValue_);
+        return;
+    }
+
+    UsdAttribute attr = prim.GetAttribute(attrName_);
+    if (attr && hadValue_)
+        attr.Set(previousValue_);
+}
+
+std::string AttrClearCommand::description() const
+{
+    return "Clear " + primPath_.GetAsString() + "." + attrName_.GetString();
+}
+
+// ------------------------------------------------------------------
 // PrimTranslateCommand
 // ------------------------------------------------------------------
 

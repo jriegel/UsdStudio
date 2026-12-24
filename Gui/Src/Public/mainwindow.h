@@ -33,6 +33,7 @@ class SceneTreeView;
 class UsdStageModel;
 class BreadcrumbBar;
 class PythonConsoleWidget;
+class PropertyDock;
 class CliServer;
 class HydraViewerWindow;
 class HydraViewportItem;
@@ -148,6 +149,7 @@ private:
   QTableView *animationTableView = nullptr;
   QPlainTextEdit *logList = nullptr;
   PythonConsoleWidget *pythonConsole = nullptr;
+  PropertyDock *propertyDock = nullptr;
   QLineEdit *searchInput = nullptr;
   QTimer *searchDebounce = nullptr;
 

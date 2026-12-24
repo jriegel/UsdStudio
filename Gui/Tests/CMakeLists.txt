@@ -385,3 +385,35 @@ if(WIN32)
     COMMAND_EXPAND_LISTS
   )
 endif()
+
+# Properties dock widget: section rebuilds and the commit request signals
+# (attr.set / attr.clear). Widget-level, needs a QApplication.
+add_executable( PropertyDockTests
+	PropertyDockTests.cpp
+)
+
+set_property(TARGET PropertyDockTests PROPERTY CXX_STANDARD 20)
+
+target_link_libraries(PropertyDockTests PRIVATE
+	UsdStudioGuiLib
+	UsdStudioAppLib
+	Qt6::Core
+	Qt6::Gui
+	Qt6::Widgets
+)
+
+set_target_properties(PropertyDockTests PROPERTIES
+          ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib"
+          LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib"
+          RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
+          )
+
+add_test(NAME PropertyDockTests COMMAND PropertyDockTests)
+
+if(WIN32)
+  add_custom_command(TARGET PropertyDockTests POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+      $<TARGET_RUNTIME_DLLS:PropertyDockTests> $<TARGET_FILE_DIR:PropertyDockTests>
+    COMMAND_EXPAND_LISTS
+  )
+endif()

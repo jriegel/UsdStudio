@@ -1164,8 +1164,9 @@ std::string agentHelpText(const CommandRegistry& commands, const QueryRegistry& 
     t += "\n\nRULES\n";
     t += "1. Inspect before editing: stage.info, stage.stats, stage.children <path>, prim.get <path>, "
          "attr.list <path>, attr.get <path> <attr>.\n";
-    t += "2. Edit with prim.define and attr.set. Every edit is undoable: history.undo / history.redo. "
-         "document.save writes to disk and is NOT undoable.\n";
+    t += "2. Edit with prim.define, attr.set and attr.clear. Every edit is undoable: history.undo / history.redo. "
+         "document.save writes to disk and is NOT undoable. attr.clear drops an authored value opinion "
+         "(schema attributes fall back to their default, custom attributes are removed).\n";
     t += "3. Never guess value syntax. attr.types (or --types) lists type names and literal forms; "
          "attr.set takes a type name and a literal, e.g. attr.set /Root xfloat3 float3 \"1,2,3\".\n";
     t += "4. Validate with --dry-run before applying: the command runs and is rolled back, so errors surface "
