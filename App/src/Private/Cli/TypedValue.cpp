@@ -420,12 +420,18 @@ VtValue parseTupleArray(const Resolved& r, std::string_view body,
 
 VtValue parseArrayValue(const Resolved& r, std::string_view text)
 {
-    std::string body = trimAndUnquote(text);
+    // Trim only: quote chars belong to the elements ("a, b", "plain").
+    // splitTopLevel strips them per element.
+    std::string body(text);
+    while (!body.empty() && std::isspace(static_cast<unsigned char>(body.front())))
+        body.erase(body.begin());
+    while (!body.empty() && std::isspace(static_cast<unsigned char>(body.back())))
+        body.pop_back();
     if (!body.empty() && body.front() == '[' && body.back() == ']')
         body = body.substr(1, body.size() - 2);
 
     std::vector<std::string> items;
-    if (!trimAndUnquote(body).empty())
+    if (!body.empty())
         items = splitTopLevel(body);
 
     if (r.width > 1) {
@@ -687,6 +693,12 @@ SdfValueTypeName findValueType(std::string_view typeName)
         return schema.FindType(alt + "[]");
     }
     return type;
+}
+
+bool isSupportedValueType(std::string_view typeName)
+{
+    const SdfValueTypeName type = findValueType(typeName);
+    return static_cast<bool>(type) && resolve(type).valid;
 }
 
 VtValue parseTypedValue(std::string_view typeName, std::string_view text)

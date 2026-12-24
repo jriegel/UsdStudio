@@ -21,6 +21,7 @@ set( ProjectSources
 	Private/Python/PythonConsoleWidget.cpp
 	Private/Python/PythonSyntaxHighlighter.cpp
 	Private/Selection/SelectionManager.cpp
+	Private/Properties/PrimProperties.cpp
 	#Private/viewitem.cpp
 	#Private/scene.cpp
 	Private/resources.qrc
@@ -40,6 +41,7 @@ set( ProjectHeaders
 	Public/Python/PythonConsoleWidget.h
 	Public/Python/PythonSyntaxHighlighter.h
 	Public/Selection/SelectionManager.h
+	Public/Properties/PrimProperties.h
 	Private/HydraViewportRenderer.h
 	Private/HydraAovSource.h
 	Private/ViewerVulkanInstance.h

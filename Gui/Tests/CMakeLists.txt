@@ -354,3 +354,34 @@ if(WIN32)
     COMMAND_EXPAND_LISTS
   )
 endif()
+
+# Properties dock data layer: section building, value text round-trips,
+# authored/editable flags. Headless.
+add_executable( PropertyPanelTests
+	PropertyPanelTests.cpp
+)
+
+set_property(TARGET PropertyPanelTests PROPERTY CXX_STANDARD 20)
+
+target_link_libraries(PropertyPanelTests PRIVATE
+	UsdStudioGuiLib
+	UsdStudioAppLib
+	Qt6::Core
+	Qt6::Gui
+)
+
+set_target_properties(PropertyPanelTests PROPERTIES
+          ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib"
+          LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib"
+          RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
+          )
+
+add_test(NAME PropertyPanelTests COMMAND PropertyPanelTests)
+
+if(WIN32)
+  add_custom_command(TARGET PropertyPanelTests POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+      $<TARGET_RUNTIME_DLLS:PropertyPanelTests> $<TARGET_FILE_DIR:PropertyPanelTests>
+    COMMAND_EXPAND_LISTS
+  )
+endif()

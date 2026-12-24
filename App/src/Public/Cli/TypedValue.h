@@ -32,6 +32,10 @@ pxr::VtValue parseTypedValue(std::string_view typeName, std::string_view text);
 // when the name is unknown.
 pxr::SdfValueTypeName findValueType(std::string_view typeName);
 
+// True when parseTypedValue can parse this type name (not just when Sdf
+// knows it). GUI editors use it to decide whether an attribute is editable.
+bool isSupportedValueType(std::string_view typeName);
+
 // JSON for an attribute value: numbers stay numbers, tuples/matrices become
 // arrays, arrays become arrays. Types the CLI cannot introspect degrade to
 // { "typeName": ..., "value": null, "note": ... } so output stays valid JSON.
