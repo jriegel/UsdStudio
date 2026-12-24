@@ -45,7 +45,20 @@ bool CliServer::start(const QString& baseName, QString& activeName, QString& err
             return false;
         return QLocalServer::removeServer(name) && server->listen(name);
     };
+
+    // Qt >= 6.8 creates pipes with PIPE_UNLIMITED_INSTANCES, so listen()
+    // happily succeeds on a name another instance already owns instead of
+    // reporting AddressInUse. Probe for a live listener up front so a second
+    // UsdStudio instance falls back to the pid-suffixed pipe as intended.
+    auto liveListener = [](const QString& name) {
+        QLocalSocket probe;
+        probe.connectToServer(name);
+        return probe.waitForConnected(500);
+    };
+
     QString name = baseName;
+    if (liveListener(name))
+        name = baseName + pidSuffix();
     if (!listen(name))
     {
         if (server->serverError() != QAbstractSocket::AddressInUseError)
