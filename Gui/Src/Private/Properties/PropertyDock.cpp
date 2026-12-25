@@ -367,9 +367,10 @@ QWidget* PropertyDock::makeSection(const PrimProperties::Section& section)
     QToolButton* header = new QToolButton(box);
     header->setObjectName(QStringLiteral("propSectionHeader"));
     header->setText(title);
-    header->setCheckable(true);
-    header->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
     header->setArrowType(collapsed_.contains(title) ? Qt::RightArrow : Qt::DownArrow);
+    // Never take focus: clicking a header must not steal it from a dirty
+    // editor (a focus-out commit would rebuild the dock mid-click).
+    header->setFocusPolicy(Qt::NoFocus);
     // The stylesheet paints it as a bar; stretching it spans the dock width.
     header->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
 
@@ -383,13 +384,15 @@ QWidget* PropertyDock::makeSection(const PrimProperties::Section& section)
         bodyLay->addWidget(makeRow(pathText, entry));
 
     body->setVisible(!collapsed_.contains(title));
-    connect(header, &QToolButton::toggled, this, [this, body, header, title](bool on) {
-        if (on)
-            collapsed_.remove(title);
-        else
+    // Toggle on *press*, not release: a commit triggered around the press
+    // rebuilds the dock content, and a checkable button whose release never
+    // lands would eat the first click.
+    connect(header, &QToolButton::pressed, this, [this, body, header, title]() {
+        const bool open = collapsed_.remove(title) > 0; // was collapsed -> open
+        if (!open)
             collapsed_.insert(title);
-        body->setVisible(on);
-        header->setArrowType(on ? Qt::DownArrow : Qt::RightArrow);
+        body->setVisible(open);
+        header->setArrowType(open ? Qt::DownArrow : Qt::RightArrow);
     });
 
     lay->addWidget(header);
@@ -434,12 +437,23 @@ QWidget* PropertyDock::makeRow(const QString& pathText, const PrimProperties::En
 
     if (!entry.editable)
     {
-        QLineEdit* view = new QLineEdit(initial, row);
+        const bool noValue = entry.array && entry.arrayCount == 0;
+        const QString text = entry.array
+            ? (noValue
+                   ? QStringLiteral("(no value)")
+                   : QStringLiteral("%1 value%2")
+                         .arg(static_cast<qulonglong>(entry.arrayCount))
+                         .arg(entry.arrayCount == 1 ? QString() : QStringLiteral("s")))
+            : initial;
+        QLineEdit* view = new QLineEdit(text, row);
         view->setReadOnly(true);
         view->setFrame(false);
         view->setToolTip(entry.relationship
             ? QStringLiteral("Relationship targets - edit through the CLI for now")
-            : QStringLiteral("Editing this type is not supported in the dock"));
+            : entry.array
+                ? QStringLiteral("Array attribute (%1 elements) - edit through Python or the CLI")
+                      .arg(static_cast<qulonglong>(entry.arrayCount))
+                : QStringLiteral("Editing this type is not supported in the dock"));
         lay->addWidget(view, 1);
         return row;
     }

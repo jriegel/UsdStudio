@@ -34,9 +34,11 @@ struct Entry
     std::string valueText;        // composed value, parseable when editable
     std::string defaultText;      // schema default shown when not authored
     std::vector<std::string> allowedTokens; // combo values when non-empty
-    bool editable = false;        // false: rels, unsupported or huge values
+    bool editable = false;        // false: rels, unsupported, arrays or huge values
     bool authored = false;        // locally authored (vs default/inherited)
     bool relationship = false;    // row is a relationship target list
+    bool array = false;           // array-valued: valueText is NOT built
+    std::size_t arrayCount = 0;   // element count when 'array' (0: no value)
 };
 
 struct Section

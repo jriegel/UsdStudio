@@ -207,6 +207,41 @@ std::string heldValueStr(const VtValue& v)
 // Rows with more text than this would lock the line edit up; shown read-only.
 constexpr size_t kEditableTextBudget = 4000;
 
+// Element count of the held VtArray without formatting its contents - mesh
+// arrays can carry hundreds of thousands of elements, and building one huge
+// string per row is exactly what the dock must never do.
+bool heldArraySize(const VtValue& v, size_t& count)
+{
+#define USDSTUDIO_SIZE(TYPE)                 \
+    if (v.IsHolding<TYPE>()) {               \
+        count = v.Get<TYPE>().size();        \
+        return true;                         \
+    }
+
+    USDSTUDIO_SIZE(VtBoolArray)
+    USDSTUDIO_SIZE(VtCharArray)
+    USDSTUDIO_SIZE(VtUCharArray)
+    USDSTUDIO_SIZE(VtShortArray)
+    USDSTUDIO_SIZE(VtUShortArray)
+    USDSTUDIO_SIZE(VtIntArray)
+    USDSTUDIO_SIZE(VtUIntArray)
+    USDSTUDIO_SIZE(VtInt64Array)
+    USDSTUDIO_SIZE(VtUInt64Array)
+    USDSTUDIO_SIZE(VtHalfArray)
+    USDSTUDIO_SIZE(VtFloatArray)
+    USDSTUDIO_SIZE(VtDoubleArray)
+    USDSTUDIO_SIZE(VtStringArray)
+    USDSTUDIO_SIZE(VtTokenArray)
+    USDSTUDIO_SIZE(VtVec2fArray) USDSTUDIO_SIZE(VtVec2dArray) USDSTUDIO_SIZE(VtVec2hArray)
+    USDSTUDIO_SIZE(VtVec3fArray) USDSTUDIO_SIZE(VtVec3dArray) USDSTUDIO_SIZE(VtVec3hArray)
+    USDSTUDIO_SIZE(VtVec4fArray) USDSTUDIO_SIZE(VtVec4dArray) USDSTUDIO_SIZE(VtVec4hArray)
+    USDSTUDIO_SIZE(VtArray<GfQuatf>) USDSTUDIO_SIZE(VtArray<GfQuatd>)
+    USDSTUDIO_SIZE(VtArray<GfMatrix2d>) USDSTUDIO_SIZE(VtArray<GfMatrix3d>)
+    USDSTUDIO_SIZE(VtArray<GfMatrix4d>)
+#undef USDSTUDIO_SIZE
+    return false;
+}
+
 Entry makeEntry(const UsdPrim& prim, const std::string& name,
                 const UsdPrimDefinition& primDef)
 {
@@ -240,13 +275,25 @@ Entry makeEntry(const UsdPrim& prim, const std::string& name,
     {
         defAttr.GetFallbackValue(&value); // schema default, e.g. visibility
     }
-    e.valueText = heldValueStr(value);
-    if (!e.authored && !value.IsEmpty())
-        e.defaultText = e.valueText;
+
+    // Array-valued attributes (points, indices, norms, ...) are shown as a
+    // plain element count: editing them in a line edit makes no sense and
+    // stringifying them is needlessly expensive for big meshes.
+    if (type && type.IsArray())
+    {
+        e.array = true;
+        heldArraySize(value, e.arrayCount);
+    }
+    else
+    {
+        e.valueText = heldValueStr(value);
+        if (!e.authored && !value.IsEmpty())
+            e.defaultText = e.valueText;
+    }
 
     // xformOpOrder stays read-only: reordering ops must keep the op
     // attributes consistent, which a plain attr.set cannot guarantee.
-    e.editable = UsdStudio::Cli::isSupportedValueType(e.typeName) &&
+    e.editable = !e.array && UsdStudio::Cli::isSupportedValueType(e.typeName) &&
                  name != "xformOpOrder" && e.valueText.size() <= kEditableTextBudget;
 
     if (name == "purpose")

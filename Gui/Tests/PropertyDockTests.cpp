@@ -10,6 +10,8 @@
 //   * the "+ Add" menu offers the eight Omniverse-style entries, keeps the
 //     three placeholder entries disabled, and the TransformOp submenu fires
 //     xformAddRequested,
+//   * array attributes (mesh points) render as a read-only element count,
+//   * a section header toggles its body on press alone (first-click fix),
 //   * section headers stretch across the dock like header bars,
 //   * an empty selection falls back to the hint state.
 
@@ -27,8 +29,12 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QLabel>
+#include <QLayout>
+#include <QLineEdit>
 #include <QMenu>
+#include <QMouseEvent>
 #include <QToolButton>
+#include <QWidget>
 
 #include <iostream>
 #include <iterator>
@@ -136,6 +142,38 @@ int main(int argc, char** argv)
                   && sets[0].value == QStringLiteral("default")
                   && sets[0].type == QStringLiteral("token"),
               "combo choice requests attr.set with the bare token");
+    }
+
+    // Array rows (mesh points) show a plain element count, never contents.
+    QLabel* pointsLabel = nullptr;
+    for (QLabel* l : dock.findChildren<QLabel*>())
+        if (l->text() == QStringLiteral("points"))
+            pointsLabel = l;
+    check(pointsLabel != nullptr, "mesh points row present");
+    if (pointsLabel)
+    {
+        QLineEdit* view = pointsLabel->parentWidget()->findChild<QLineEdit*>();
+        check(view && view->isReadOnly() && view->text() == QStringLiteral("4 values"),
+              "points row shows a read-only element count");
+    }
+
+    // A section header must react to the press alone: when a focus-out edit
+    // commits around the click, the rebuild replaces the button before the
+    // release ever lands, so release-based toggling ate the first click.
+    QToolButton* imageableHeader = nullptr;
+    for (QToolButton* b : dock.findChildren<QToolButton*>(QStringLiteral("propSectionHeader")))
+        if (b->text() == QStringLiteral("Imageable"))
+            imageableHeader = b;
+    check(imageableHeader != nullptr, "Imageable section header found");
+    if (imageableHeader)
+    {
+        QLayoutItem* bodyItem = imageableHeader->parentWidget()->layout()->itemAt(1);
+        QWidget* body = bodyItem ? bodyItem->widget() : nullptr;
+        check(body && !body->isHidden(), "section body starts expanded");
+        QMouseEvent press(QEvent::MouseButtonPress, QPointF(10, 5),
+                          Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(imageableHeader, &press);
+        check(body && body->isHidden(), "pressing the header collapses the section body");
     }
 
     // ------------------------------------------------------------- Add menu ---

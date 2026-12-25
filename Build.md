@@ -95,7 +95,8 @@ dolly); `HydraDefaultLightTests` renders an offscreen stage through both
 default light reaches both delegates (it skips with exit code 0 when no
 renderer plugin tree or no Vulkan device is available);
 `SelectionManagerTests` covers the shared selection truth (`SelectionManager`
-pick/rebind rules, the tree<->manager bridge MainWindow uses, and the
+pick/rebind rules, the tree<->manager bridge MainWindow uses, the selection
+commands (`SelectionCommand`) replayed through the shared undo stack, and the
 click-to-pick-frustum math in `HydraCameraController`); `ViewportPickTests`
 renders a quad stage offscreen through `hdStorm` and proves the whole click
 path end to end - `pickMatrices` + `TestIntersection` hit the right prim and
@@ -330,9 +331,16 @@ selected `SdfPath`, so it never caches prim or attribute handles across
   are disabled placeholders; prim-dependent entries grey out when nothing
   is selected.
 * Section titles render as full-width collapsible header bars, following
-  the reference screenshot.
-* Oversized text values and unsupported types are shown read-only; relationships
-  and `xformOpOrder` are on the read-mostly list for now.
+  the reference screenshot. They toggle on *press* and never take focus:
+  a focus-out commit triggered by clicking a header would otherwise rebuild
+  the dock mid-click and eat the first click.
+* Mesh-style array attributes (points, indices, norms, ...) show just a
+  read-only element count ("4096 values") - their contents are never
+  stringified and cannot be edited in the dock (use Python or the CLI).
+  Oversized text values, relationships and `xformOpOrder` stay read-only.
+* Selection changes themselves are undoable: each change is pushed onto the
+  shared command history as a `SelectionCommand`, so Ctrl+Z (and remote
+  `history.undo`) steps back through selections as well as stage edits.
 
 
 Install a C++ compiler, CMake 3.30 or newer, Python 3 with development

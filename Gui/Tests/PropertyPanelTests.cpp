@@ -176,21 +176,14 @@ int main()
           "unauthored visibility shows the inherited default");
 
     const auto* points = findEntry(sections, "points");
-    check(points && points->authored && points->typeName == "point3f[]",
+    check(points && points->authored && points->typeName == "point3f[]" && points->array,
           "mesh points row authored, typed point3f[]");
     if (points)
     {
-        // The formatted points must be parseable back (attr.set commit).
-        try
-        {
-            const VtValue back = UsdStudio::Cli::parseTypedValue("point3f[]", points->valueText);
-            check(back.Get<VtVec3fArray>().size() == 4, "mesh points text parses back");
-        }
-        catch (const std::exception& e)
-        {
-            std::cout << "note  points parse: " << e.what() << std::endl;
-            check(false, "mesh points text parses back");
-        }
+        // Mesh-style arrays are shown as a plain element count instead of
+        // building (and locking up) a line edit with the whole contents.
+        check(points->arrayCount == 4 && !points->editable && points->valueText.empty(),
+              "mesh points shown as read-only 4-element array");
     }
 
     const auto* myIntensity = findEntry(sections, "custom:myIntensity");
@@ -208,17 +201,19 @@ int main()
     // show even when unauthored, with the schema type.
     const auto* displayColor = findEntry(sections, "primvars:displayColor");
     check(displayColor && displayColor->typeName == "color3f[]" &&
-              !displayColor->authored && displayColor->editable,
-          "schema primvars:displayColor row present and editable");
+              !displayColor->authored && displayColor->array,
+          "schema primvars:displayColor row present as array");
 
-    // A huge authored array must degrade to read-only (no 2 MB line edit).
+    // Arrays never build their contents: even a 5000-element points array
+    // must degrade to a cheap read-only count.
     UsdGeomMesh big(stage->DefinePrim(SdfPath("/Big"), TfToken("Mesh")));
     VtVec3fArray many(5000, GfVec3f(0.123456789f, 0.123456789f, 0.123456789f));
     big.CreatePointsAttr(VtValue(many));
     const auto bigSections = PrimProperties::buildSections(big.GetPrim());
     const auto* bigPoints = findEntry(bigSections, "points");
-    check(bigPoints && !bigPoints->editable && bigPoints->valueText.size() > 4000,
-          "oversized array row falls back to read-only");
+    check(bigPoints && !bigPoints->editable && bigPoints->array &&
+              bigPoints->arrayCount == 5000 && bigPoints->valueText.empty(),
+          "huge array row stays a count, no big text built");
 
     std::cout << (failures ? "FAILURES: " : "ALL PASSED")
               << (failures ? std::to_string(failures) : "") << std::endl;
