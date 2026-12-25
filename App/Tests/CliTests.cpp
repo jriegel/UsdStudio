@@ -6,7 +6,9 @@
 
 #include <Cli/Cli.h>
 
+#include <algorithm>
 #include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <sstream>
 #include <string>
@@ -378,6 +380,75 @@ int main()
         const Result r = kitchen({ "history.undo", "history.undo" });
         check(contains(r.out, "Nothing to undo") || contains(r.out, "cannot be undone") ||
               contains(r.out, "\"ok\":false"), "undoing an empty history fails gracefully");
+    }
+
+    // ------------------------------------------------- references/payloads ---
+
+    // A tiny asset with a default prim; referencing or payload-ing it into a
+    // prim composes its child under that prim.
+    const std::string importFile = std::string(DATA_DIR) + "/CliTestsImport.usd";
+
+    {
+        std::ofstream out(importFile, std::ios::binary);
+        out << "#usda 1.0\n(\n    defaultPrim = \"World\"\n)\ndef Xform \"World\"\n{\n"
+               "    def Xform \"ImportedChild\"\n    {\n    }\n}\n";
+    }
+
+    {
+        const Result r = kitchen({ "document.new", "prim.define /Host Xform",
+                                   "reference.add /Host " + importFile, "stage.children /Host",
+                                   "reference.add /Host " + importFile, "history.undo",
+                                   "stage.children /Host" });
+        check(r.code == ExitFailed, "duplicate reference.add exits with the precondition code");
+        const std::size_t hits = static_cast<std::size_t>(std::ranges::count_if(
+            lines(r.out), [](const std::string& line) { return contains(line, "ImportedChild"); }));
+        check(hits == 1, "reference.add composes the imported child, undo removes it again");
+        check(contains(r.out, "already references"), "duplicate reference.add names the duplicate");
+    }
+
+    {
+        const Result r = kitchen({ "document.new", "prim.define /Host Xform",
+                                   "payload.add /Host " + importFile, "stage.children /Host",
+                                   "payload.add /Host " + importFile, "history.undo",
+                                   "stage.children /Host" });
+        check(r.code == ExitFailed, "duplicate payload.add exits with the precondition code");
+        const std::size_t hits = static_cast<std::size_t>(std::ranges::count_if(
+            lines(r.out), [](const std::string& line) { return contains(line, "ImportedChild"); }));
+        check(hits == 1, "payload.add composes the imported child, undo removes it again");
+        check(contains(r.out, "already payloads"), "duplicate payload.add names the duplicate");
+    }
+
+    {
+        std::error_code ec;
+        std::filesystem::remove(importFile, ec);
+    }
+
+    {
+        const Result r = kitchen({ "prim.define /CliXformHost Xform",
+                                   "xform.add /CliXformHost translate",
+                                   "attr.get /CliXformHost xformOp:translate",
+                                   "attr.get /CliXformHost xformOpOrder",
+                                   "xform.add /CliXformHost translate" });
+        check(r.code == ExitFailed, "duplicate xform.add exits with the precondition code");
+        check(contains(r.out, "\"typeName\":\"point3f\"") && contains(r.out, "\"value\":[0,0,0]"),
+              "xform.add creates a typed attribute with the identity value");
+        check(contains(r.out, "\"value\":[\"xformOp:translate\"]"),
+              "xform.add appends the op to xformOpOrder");
+        check(contains(r.out, "already has 'xformOp:translate'"),
+              "duplicate xform.add names the existing op");
+    }
+
+    {
+        // Geom prims (Mesh etc.) all inherit Xformable; Material does not.
+        const Result r = kitchen({ "prim.define /CliMat Material", "xform.add /CliMat translate" });
+        check(r.code == ExitFailed && contains(r.out, "not transformable"),
+              "xform.add on a non-Xformable prim fails as a precondition");
+    }
+
+    {
+        const Result r = kitchen({ "xform.add /Kitchen_set bogus" });
+        check(r.code == ExitInvalidValue && contains(r.out, "Unknown transform op type"),
+              "unknown xform op type exits invalidValue");
     }
 
     // --------------------------------------------------------------- text ----

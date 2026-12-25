@@ -1164,9 +1164,13 @@ std::string agentHelpText(const CommandRegistry& commands, const QueryRegistry& 
     t += "\n\nRULES\n";
     t += "1. Inspect before editing: stage.info, stage.stats, stage.children <path>, prim.get <path>, "
          "attr.list <path>, attr.get <path> <attr>.\n";
-    t += "2. Edit with prim.define, attr.set and attr.clear. Every edit is undoable: history.undo / history.redo. "
+    t += "2. Edit with prim.define, attr.set, attr.clear, reference.add, payload.add and xform.add. "
+         "Every edit is undoable: history.undo / history.redo. "
          "document.save writes to disk and is NOT undoable. attr.clear drops an authored value opinion "
-         "(schema attributes fall back to their default, custom attributes are removed).\n";
+         "(schema attributes fall back to their default, custom attributes are removed). "
+         "reference.add/payload.add take an asset path (the file's default prim composes at the target "
+         "prim); xform.add <path> <opType> [opSuffix] authors a transform op with an identity value "
+         "into xformOpOrder and needs a transformable prim (e.g. Xform).\n";
     t += "3. Never guess value syntax. attr.types (or --types) lists type names and literal forms; "
          "attr.set takes a type name and a literal, e.g. attr.set /Root xfloat3 float3 \"1,2,3\".\n";
     t += "4. Validate with --dry-run before applying: the command runs and is rolled back, so errors surface "
@@ -1220,6 +1224,8 @@ std::string agentHelpText(const CommandRegistry& commands, const QueryRegistry& 
     t += "  usdstudio prim.define /Kitchen_set/Set0/Marker\n";
     t += "  usdstudio --dry-run attr.set /Kitchen_set/Set0/Marker inputs:lightingIntensity float4 \"1,1,1,1\"\n";
     t += "  usdstudio --command \"prim.define /M\" --command \"attr.set /M xray_visibility bool true\" --command \"history.undo\"\n";
+    t += "  usdstudio xform.add /Kitchen_set/Set0/CounterTop translate\n";
+    t += "  usdstudio reference.add /Kitchen_set/Set0/CounterTop Assets/lamp.usd\n";
     t += "  usdstudio --remote stage.info            (drive the running GUI; see Doc/Agent-CLI-Skill.md)\n";
     return t;
 }

@@ -118,6 +118,99 @@ private:
     pxr::VtValue previousValue_;
 };
 
+// Adds a file reference to a prim. Registration is
+// "reference.add <primPath> <assetPath>".
+//
+// The file name is stored as given (relative identifiers resolve against the
+// prim's root layer); Windows backslashes are normalized to '/'. Fails as a
+// precondition when the prim already references the same file. Undo removes
+// exactly the reference this command added.
+class ReferenceAddCommand : public ICommand
+{
+public:
+    ReferenceAddCommand(Document& document, std::string primPathText, std::string assetPathText);
+
+    void execute() override;
+    void undo() override;
+    std::string description() const override;
+
+    static constexpr std::array<std::string_view, 2> argNames()
+    {
+        return { "primPath", "assetPath" };
+    };
+
+private:
+    Document& document_;
+    pxr::SdfPath primPath_;
+    std::string assetPath_;
+
+    bool added_ = false;
+};
+
+// Adds a payload to a prim. Registration is
+// "payload.add <primPath> <assetPath>". The payload file must declare a
+// default prim (that subtree is what loads under the prim). Same identifier
+// normalization and undo semantics as ReferenceAddCommand.
+class PayloadAddCommand : public ICommand
+{
+public:
+    PayloadAddCommand(Document& document, std::string primPathText, std::string assetPathText);
+
+    void execute() override;
+    void undo() override;
+    std::string description() const override;
+
+    static constexpr std::array<std::string_view, 2> argNames()
+    {
+        return { "primPath", "assetPath" };
+    };
+
+private:
+    Document& document_;
+    pxr::SdfPath primPath_;
+    std::string assetPath_;
+
+    bool added_ = false;
+};
+
+// Adds a transform op to a prim and appends it to xformOpOrder. Registration
+// is "xform.add <primPath> <opType> [opSuffix]". The prim's schema must
+// inherit Xformable (for example "Xform").
+//
+// opType is one of the UsdGeom op names (translate, rotateX/Y/Z, the six
+// rotate*XYZ permutations, rotateOrientation, orient, scale, transform); the
+// attribute is created with its correct type and an identity value so the
+// stage stays renderable. An optional opSuffix stacks a second op of the same
+// kind ("xformOp:translate:suffix"). Undo removes the attribute and restores
+// the previous xformOpOrder.
+class XformAddCommand : public ICommand
+{
+public:
+    XformAddCommand(Document& document, std::string primPathText, std::string opType,
+        std::string opSuffix);
+
+    void execute() override;
+    void undo() override;
+    std::string description() const override;
+
+    static constexpr std::array<std::string_view, 3> argNames()
+    {
+        return { "primPath", "opType", "opSuffix" };
+    };
+
+private:
+    Document& document_;
+    pxr::SdfPath primPath_;
+    std::string opType_;
+    std::string opSuffix_;
+    pxr::TfToken attrName_;
+
+    // Undo state.
+    bool createdOpAttr_ = false;
+    bool hadPreviousOrder_ = false;
+    pxr::VtTokenArray previousOrder_;
+};
+
 // Sets an absolute translate op on a prim. Registration is
 // "prim.translate <path> <x> <y> <z>".
 //

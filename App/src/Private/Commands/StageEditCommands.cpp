@@ -6,12 +6,20 @@
 #include "../../Public/Cli/TypedValue.h"
 #include "../../Public/Document.h"
 
+#include "pxr/base/gf/quatf.h"
+#include "pxr/base/gf/matrix4d.h"
 #include "pxr/base/gf/vec3d.h"
 #include "pxr/base/tf/stringUtils.h"
 #include "pxr/base/tf/token.h"
+#include "pxr/usd/sdf/payload.h"
+#include "pxr/usd/sdf/primSpec.h"
+#include "pxr/usd/sdf/reference.h"
+#include "pxr/usd/sdf/schema.h"
 #include "pxr/usd/sdf/valueTypeName.h"
 #include "pxr/usd/usd/attribute.h"
+#include "pxr/usd/usd/payloads.h"
 #include "pxr/usd/usd/prim.h"
+#include "pxr/usd/usd/references.h"
 #include "pxr/usd/usd/stage.h"
 #include "pxr/usd/usdGeom/xformOp.h"
 #include "pxr/usd/usdGeom/xformable.h"
@@ -300,6 +308,345 @@ void AttrClearCommand::undo()
 std::string AttrClearCommand::description() const
 {
     return "Clear " + primPath_.GetAsString() + "." + attrName_.GetString();
+}
+
+// ------------------------------------------------------------------
+// ReferenceAddCommand / PayloadAddCommand
+// ------------------------------------------------------------------
+
+namespace
+{
+// USD asset identifiers always use '/'; accept Windows paths from callers.
+void normalizeAssetPath(std::string& assetPath)
+{
+    for (char& c : assetPath)
+        if (c == '\\')
+            c = '/';
+}
+
+UsdPrim primOrThrow(UsdStage& stage, const SdfPath& primPath)
+{
+    UsdPrim prim = stage.GetPrimAtPath(primPath);
+    if (!prim)
+    {
+        throw CommandError::notFound("No prim at path '" + primPath.GetAsString() + "'.",
+            "Try 'stage.find <name>' or 'stage.children /' to locate the prim.");
+    }
+    return prim;
+}
+
+// True when the prim's own prim spec already lists an entry with this asset
+// path in the given listOp metadata field (references or payloads). This is
+// deliberately local: that is the same spec the Add* calls write to.
+bool authorsAssetPath(UsdStage& stage, const SdfPath& primPath, const TfToken& fieldName,
+    const std::string& assetPath)
+{
+    // The Add* calls write to the prim spec in the current edit target layer,
+    // so that is the only place a duplicate can come from.
+    SdfPrimSpecHandle spec = stage.GetEditTarget().GetLayer()->GetPrimAtPath(primPath);
+    if (!spec)
+        return false;
+
+    const VtValue info = spec->GetInfo(fieldName);
+    if (info.IsHolding<SdfReferenceVector>())
+    {
+        for (const SdfReference& ref : info.UncheckedGet<SdfReferenceVector>())
+            if (ref.GetAssetPath() == assetPath)
+                return true;
+    }
+    else if (info.IsHolding<SdfReferenceListOp>())
+    {
+        const SdfReferenceListOp& listOp = info.UncheckedGet<SdfReferenceListOp>();
+        for (const SdfReference& ref : listOp.GetAppliedItems())
+            if (ref.GetAssetPath() == assetPath)
+                return true;
+    }
+    else if (info.IsHolding<SdfPayloadVector>())
+    {
+        for (const SdfPayload& payload : info.UncheckedGet<SdfPayloadVector>())
+            if (payload.GetAssetPath() == assetPath)
+                return true;
+    }
+    else if (info.IsHolding<SdfPayloadListOp>())
+    {
+        const SdfPayloadListOp& listOp = info.UncheckedGet<SdfPayloadListOp>();
+        for (const SdfPayload& payload : listOp.GetAppliedItems())
+            if (payload.GetAssetPath() == assetPath)
+                return true;
+    }
+    return false;
+}
+} // namespace
+
+ReferenceAddCommand::ReferenceAddCommand(Document& document, std::string primPathText,
+    std::string assetPathText)
+    : document_(document)
+    , primPath_(std::string(primPathText))
+    , assetPath_(std::move(assetPathText))
+{
+}
+
+void ReferenceAddCommand::execute()
+{
+    if (assetPath_.empty())
+    {
+        throw CommandError::invalidValue("The reference file name is empty.",
+            "Usage: reference.add <primPath> <file.usd>");
+    }
+    normalizeAssetPath(assetPath_);
+
+    UsdStageRefPtr stage = stageOrThrow(document_, "add a reference");
+    UsdPrim prim = primOrThrow(*stage, primPath_);
+
+    if (authorsAssetPath(*stage, primPath_, SdfFieldKeys->References, assetPath_))
+    {
+        throw CommandError::precondition("Prim '" + primPath_.GetAsString() +
+                "' already references '" + assetPath_ + "'.",
+            "Remove the reference through history, or reference a different file.");
+    }
+
+    if (!prim.GetReferences().AddReference(assetPath_))
+    {
+        throw CommandError::failed("Could not add the reference to '" + assetPath_ + "'.",
+            "The stage's edit target may be read-only.");
+    }
+    added_ = true;
+}
+
+void ReferenceAddCommand::undo()
+{
+    if (!added_)
+        return;
+
+    UsdStageRefPtr stage = document_.getStage();
+    if (!stage)
+        return;
+
+    UsdPrim prim = stage->GetPrimAtPath(primPath_);
+    if (prim)
+        prim.GetReferences().RemoveReference(SdfReference(assetPath_));
+}
+
+std::string ReferenceAddCommand::description() const
+{
+    return "Reference " + assetPath_ + " into " + primPath_.GetAsString();
+}
+
+PayloadAddCommand::PayloadAddCommand(Document& document, std::string primPathText,
+    std::string assetPathText)
+    : document_(document)
+    , primPath_(std::string(primPathText))
+    , assetPath_(std::move(assetPathText))
+{
+}
+
+void PayloadAddCommand::execute()
+{
+    if (assetPath_.empty())
+    {
+        throw CommandError::invalidValue("The payload file name is empty.",
+            "Usage: payload.add <primPath> <file.usd>");
+    }
+    normalizeAssetPath(assetPath_);
+
+    UsdStageRefPtr stage = stageOrThrow(document_, "add a payload");
+    UsdPrim prim = primOrThrow(*stage, primPath_);
+
+    if (authorsAssetPath(*stage, primPath_, SdfFieldKeys->Payload, assetPath_))
+    {
+        throw CommandError::precondition("Prim '" + primPath_.GetAsString() +
+                "' already payloads '" + assetPath_ + "'.",
+            "Remove the payload through history, or payload a different file.");
+    }
+
+    if (!prim.GetPayloads().AddPayload(assetPath_))
+    {
+        throw CommandError::failed("Could not add the payload to '" + assetPath_ + "'.",
+            "The stage's edit target may be read-only.");
+    }
+    added_ = true;
+}
+
+void PayloadAddCommand::undo()
+{
+    if (!added_)
+        return;
+
+    UsdStageRefPtr stage = document_.getStage();
+    if (!stage)
+        return;
+
+    UsdPrim prim = stage->GetPrimAtPath(primPath_);
+    if (prim)
+        prim.GetPayloads().RemovePayload(SdfPayload(assetPath_));
+}
+
+std::string PayloadAddCommand::description() const
+{
+    return "Payload " + assetPath_ + " into " + primPath_.GetAsString();
+}
+
+// ------------------------------------------------------------------
+// XformAddCommand
+// ------------------------------------------------------------------
+
+namespace
+{
+// Maps a UsdGeom transform op type to its attribute type and identity value.
+bool xformOpTypeAndIdentity(const std::string& opType, SdfValueTypeName& type, VtValue& identity)
+{
+    if (opType == "translate")
+    {
+        type = SdfValueTypeNames->Point3f;
+        identity = VtValue(GfVec3f(0.0f, 0.0f, 0.0f));
+        return true;
+    }
+    if (opType == "rotateX" || opType == "rotateY" || opType == "rotateZ")
+    {
+        type = SdfValueTypeNames->Float;
+        identity = VtValue(0.0f);
+        return true;
+    }
+    if (opType == "rotateXYZ" || opType == "rotateYXZ" || opType == "rotateXZY" ||
+        opType == "rotateZYX" || opType == "rotateZXY" || opType == "rotateYZX")
+    {
+        type = SdfValueTypeNames->Point3f;
+        identity = VtValue(GfVec3f(0.0f, 0.0f, 0.0f));
+        return true;
+    }
+    if (opType == "rotateOrientation" || opType == "orient")
+    {
+        type = SdfValueTypeNames->Quatf;
+        identity = VtValue(GfQuatf(1.0f, 0.0f, 0.0f, 0.0f));
+        return true;
+    }
+    if (opType == "scale")
+    {
+        type = SdfValueTypeNames->Vector3f;
+        identity = VtValue(GfVec3f(1.0f, 1.0f, 1.0f));
+        return true;
+    }
+    if (opType == "transform")
+    {
+        type = SdfValueTypeNames->Matrix4d;
+        identity = VtValue(GfMatrix4d(1.0));
+        return true;
+    }
+    return false;
+}
+} // namespace
+
+XformAddCommand::XformAddCommand(Document& document, std::string primPathText, std::string opType,
+    std::string opSuffix)
+    : document_(document)
+    , primPath_(std::string(primPathText))
+    , opType_(std::move(opType))
+    , opSuffix_(std::move(opSuffix))
+{
+    // Build the op name here so the history description is correct even
+    // before execute() runs.
+    std::string name = "xformOp:" + opType_;
+    if (!opSuffix_.empty())
+        name += ":" + opSuffix_;
+    attrName_ = TfToken(name);
+}
+
+void XformAddCommand::execute()
+{
+    UsdStageRefPtr stage = stageOrThrow(document_, "add a transform op");
+    UsdPrim prim = primOrThrow(*stage, primPath_);
+
+    SdfValueTypeName type;
+    VtValue identity;
+    if (!xformOpTypeAndIdentity(opType_, type, identity))
+    {
+        throw CommandError::invalidValue("Unknown transform op type '" + opType_ + "'.",
+            "Known types: translate, rotateX, rotateY, rotateZ, rotateXYZ (and the five other "
+            "permutations), rotateOrientation, orient, scale, transform. Pass an optional "
+            "opSuffix to stack repeats of the same type.");
+    }
+
+    if (prim.GetAttribute(attrName_))
+    {
+        throw CommandError::precondition("Prim '" + primPath_.GetAsString() + "' already has '" +
+                attrName_.GetString() + "'.",
+            "Pass an opSuffix to stack a second " + opType_ + " op, or use 'attr.set' to change "
+            "the existing one.");
+    }
+
+    if (!prim.IsA<UsdGeomXformable>())
+    {
+        throw CommandError::precondition("Prim '" + primPath_.GetAsString() +
+                "' is not transformable (its schema does not inherit Xformable).",
+            "Host the transform on an 'Xform' prim, e.g. 'prim.define <path> Xform'.");
+    }
+
+    UsdGeomXformable xformable(prim);
+    UsdAttribute orderAttr = xformable.GetXformOpOrderAttr();
+    if (!orderAttr)
+    {
+        throw CommandError::failed("Could not access the xformOpOrder attribute.",
+            "Report this as an internal error.");
+    }
+
+    hadPreviousOrder_ = orderAttr.HasAuthoredValue();
+    if (hadPreviousOrder_)
+        orderAttr.Get(&previousOrder_);
+
+    UsdAttribute opAttr = prim.CreateAttribute(attrName_, type);
+    if (!opAttr)
+    {
+        throw CommandError::failed("Could not create attribute '" + attrName_.GetString() + "'.",
+            "The stage's edit target may be read-only.");
+    }
+    createdOpAttr_ = true;
+
+    if (!opAttr.Set(identity))
+    {
+        prim.RemoveProperty(attrName_);
+        createdOpAttr_ = false;
+        throw CommandError::failed("Could not set the identity value on '" +
+                attrName_.GetString() + "'.",
+            "Report this as an internal error.");
+    }
+
+    VtTokenArray order = previousOrder_;
+    order.push_back(attrName_);
+    if (!orderAttr.Set(order))
+    {
+        prim.RemoveProperty(attrName_);
+        createdOpAttr_ = false;
+        throw CommandError::failed("Could not update xformOpOrder.",
+            "The stage's edit target may be read-only.");
+    }
+}
+
+void XformAddCommand::undo()
+{
+    UsdStageRefPtr stage = document_.getStage();
+    if (!stage)
+        return;
+
+    UsdPrim prim = stage->GetPrimAtPath(primPath_);
+    if (!prim)
+        return;
+
+    if (createdOpAttr_)
+        prim.RemoveProperty(attrName_);
+
+    UsdAttribute orderAttr = prim.GetAttribute(TfToken("xformOpOrder"));
+    if (!orderAttr)
+        return;
+
+    if (hadPreviousOrder_)
+        orderAttr.Set(previousOrder_);
+    else
+        orderAttr.Clear();
+}
+
+std::string XformAddCommand::description() const
+{
+    return "Add " + attrName_.GetString() + " to " + primPath_.GetAsString();
 }
 
 // ------------------------------------------------------------------

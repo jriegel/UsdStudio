@@ -52,6 +52,26 @@ void registerAppCommands(CommandRegistry& commands, QueryRegistry& queries, AppC
         "custom attributes are removed. Undo restores the exact previous value.",
         &context.document);
 
+    commands.registerCommand<ReferenceAddCommand, Document, std::string, std::string>(
+        "reference.add",
+        "Add a file reference to an existing prim. Undo removes the reference again.",
+        &context.document);
+
+    commands.registerCommand<PayloadAddCommand, Document, std::string, std::string>(
+        "payload.add",
+        "Add a payload to an existing prim; the payload file must declare a default prim. "
+        "Undo removes the payload again.",
+        &context.document);
+
+    commands.registerCommand<XformAddCommand, Document, std::string, std::string, std::string>(
+        "xform.add",
+        "Add a transform op (translate, rotateX/Y/Z, rotate*XYZ, rotateOrientation, orient, "
+        "scale, transform) with an identity value and append it to xformOpOrder. The prim must "
+        "be transformable (schema inherits Xformable, e.g. 'Xform'). The optional opSuffix "
+        "stacks repeats of the same type.",
+        &context.document,
+        CommandRegistry::OptionalTrailingArgs{ 1 });
+
     // The 'usdstudio.app' module must be registered before the interpreter
     // starts, so it happens here: every frontend that can run a script
     // registers its commands first.
