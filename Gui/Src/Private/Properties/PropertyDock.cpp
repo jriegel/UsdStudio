@@ -367,6 +367,7 @@ QWidget* PropertyDock::makeSection(const PrimProperties::Section& section)
     QToolButton* header = new QToolButton(box);
     header->setObjectName(QStringLiteral("propSectionHeader"));
     header->setText(title);
+    header->setToolButtonStyle(Qt::ToolButtonTextBesideIcon); // arrow alone would hide text
     header->setArrowType(collapsed_.contains(title) ? Qt::RightArrow : Qt::DownArrow);
     // Never take focus: clicking a header must not steal it from a dirty
     // editor (a focus-out commit would rebuild the dock mid-click).

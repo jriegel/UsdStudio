@@ -233,6 +233,10 @@ int main(int argc, char** argv)
     for (const QToolButton* b : headerBars)
         barsSpanWidth = barsSpanWidth
             && b->sizePolicy().horizontalPolicy() == QSizePolicy::Expanding
+            && !b->text().isEmpty()
+            // An arrow icon alone would hide the title under the default
+            // ToolButtonIconOnly style - the text beside the icon must show.
+            && b->toolButtonStyle() == Qt::ToolButtonTextBesideIcon
             && b->width() >= dock.width() - 40; // minus dock/scroll margins
     check(barsSpanWidth, "section headers span the full dock width like bars");
     dock.hide();
