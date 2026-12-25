@@ -9,6 +9,8 @@
 #include <functional>
 #include <memory>
 
+#include "pxr/usd/sdf/path.h"
+
 #include "Python/GuiPython.h"
 
 class Document;
@@ -173,6 +175,13 @@ private:
   // Re-entrancy guard: set while syncViewsFromSelection() writes the tree's
   // selection model, so the resulting tree signal does not echo back.
   bool applyingSelectionFromManager = false;
+  // Selection undo/redo: every selection change is pushed onto the shared
+  // CommandHistory as a SelectionCommand. 'lastCommittedSelection' is the
+  // selection the history currently reflects, and 'selectionUndoGuard' is
+  // raised by the command itself so the echo from execute()/undo() does not
+  // push a second command (covers Ctrl+Z and remote CLI history.undo alike).
+  pxr::SdfPathVector lastCommittedSelection;
+  bool selectionUndoGuard = false;
 
   QString baseTitle;
   

@@ -10,6 +10,8 @@
 // Headless: no windows, run via ctest or the exe directly.
 
 #include "Selection/SelectionManager.h"
+#include "Selection/SelectionCommand.h"
+#include "Commands/CommandHistory.h"
 #include "UsdStageModel.h"
 #include "HydraCameraController.h"
 
@@ -21,6 +23,8 @@
 
 #include <QItemSelectionModel>
 #include <QModelIndex>
+
+#include <memory>
 
 #include <cmath>
 #include <iostream>
@@ -253,6 +257,53 @@ void testPickMatrices()
           "null output pointer rejected");
 }
 
+// ---- selection changes on the shared undo/redo stack -----------------------
+
+void testSelectionUndo()
+{
+    SelectionManager mgr;
+    mgr.setStage(makeStage());
+
+    // Mirrors the MainWindow bridge: every real selection change is pushed
+    // as a SelectionCommand onto the same history the stage edits use.
+    bool guard = false;
+    CommandHistory history;
+
+    const SdfPathVector empty;
+    const SdfPathVector alpha = paths({"/World/Alpha"});
+    const SdfPathVector both = paths({"/World/Alpha", "/World/Beta"});
+
+    history.executeAndPush(std::make_unique<SelectionCommand>(mgr, guard, empty, alpha));
+    check(mgr.selected() == alpha, "select /World/Alpha applied through history");
+
+    history.executeAndPush(std::make_unique<SelectionCommand>(mgr, guard, alpha, both));
+    check(mgr.selected() == both, "second selection applied through history");
+
+    history.undo();
+    check(mgr.selected() == alpha, "undo steps selection back to just Alpha");
+
+    history.undo();
+    check(mgr.isEmpty(), "second undo clears the selection");
+
+    history.redo();
+    check(mgr.selected() == alpha, "redo re-applies the first selection");
+
+    // The 'applying' guard is only raised while a command runs, so the
+    // bridge never pushes the command's own echo.
+    check(!guard, "guard released after execute/undo");
+
+    const auto descs = history.descriptions();
+    check(descs.size() == 2 && descs[0] == "Select /World/Alpha" &&
+              descs[1] == "Select /World/Alpha /World/Beta",
+          "history shows readable selection entries");
+
+    // A command that replays onto an already-matching selection is a no-op
+    // (setSelection only emits on real change).
+    SelectionCommand noop(mgr, guard, alpha, alpha);
+    noop.execute();
+    check(mgr.selected() == alpha && !guard, "no-op selection command stays clean");
+}
+
 } // namespace
 
 int main()
@@ -262,6 +313,7 @@ int main()
     testStageRebinding();
     testTreeBridge();
     testPickMatrices();
+    testSelectionUndo();
 
     std::cout << (failures == 0 ? "ALL PASSED" : "FAILURES: ") ;
     if (failures != 0)

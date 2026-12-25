@@ -42,6 +42,7 @@ set( ProjectHeaders
 	Public/Python/PythonConsoleWidget.h
 	Public/Python/PythonSyntaxHighlighter.h
 	Public/Selection/SelectionManager.h
+	Public/Selection/SelectionCommand.h
 	Public/Properties/PrimProperties.h
 	Public/Properties/PropertyDock.h
 	Private/HydraViewportRenderer.h

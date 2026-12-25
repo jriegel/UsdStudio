@@ -11,7 +11,9 @@ touching mouse or keyboard, using `UsdStudioCmd --remote`.
 * `UsdStudioCmd --remote <operation>` connects to that pipe, sends the
   operation and prints one JSON answer line. The operation runs **inside the
   GUI process**: it sees the document the user has open and its edits land in
-  the same undo history the user can step through with Ctrl+Z.
+  the same undo history the user can step through with Ctrl+Z (selection
+  changes are recorded in that history too, so `history.undo` also steps
+  back through selections).
 * One operation per process call is fine; a harness may also batch several
   lines with repeatable `--command`, or pipe lines to stdin.
 * Without a running GUI (or with remote control switched off in the File

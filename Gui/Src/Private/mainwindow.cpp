@@ -34,6 +34,7 @@
 #include "../Public/HydraViewerWindow.h"
 #include "../Public/HydraViewportItem.h"
 #include "../Public/Selection/SelectionManager.h"
+#include "../Public/Selection/SelectionCommand.h"
 #include "../Public/Python/GuiPython.h"
 #include "../Public/Python/PythonConsoleWidget.h"
 #include "../Public/Properties/PropertyDock.h"
@@ -71,6 +72,20 @@ MainWindow::MainWindow(QString versionString)
         const pxr::SdfPathVector& sel = selectionManager->selected();
         propertyDock->setPrimPath(sel.empty() ? pxr::SdfPath() : sel.front());
         propertyDock->setSelectionCount(static_cast<int>(sel.size()));
+    });
+    // Selection changes join the application undo/redo chain: each real
+    // change pushes a SelectionCommand (before -> after) onto the same
+    // CommandHistory the stage edits use, so Ctrl+Z steps back through
+    // selections too. Changes made by the command itself are guarded.
+    connect(selectionManager.get(), &SelectionManager::selectionChanged, this, [this]() {
+        if (selectionUndoGuard || !commandHistory)
+            return;
+        const pxr::SdfPathVector& current = selectionManager->selected();
+        if (lastCommittedSelection == current)
+            return;
+        commandHistory->executeAndPush(std::make_unique<SelectionCommand>(
+            *selectionManager, selectionUndoGuard, lastCommittedSelection, current));
+        lastCommittedSelection = current;
     });
 
     // Register the 'usdstudio.gui' python module before the interpreter is
