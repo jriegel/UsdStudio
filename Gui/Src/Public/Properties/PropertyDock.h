@@ -9,8 +9,10 @@
 #include <QWidget>
 
 QT_BEGIN_NAMESPACE
+class QAction;
 class QLabel;
 class QScrollArea;
+class QToolButton;
 class QVBoxLayout;
 QT_END_NAMESPACE
 
@@ -51,6 +53,12 @@ Q_SIGNALS:
                           const QString& valueText, const QString& typeName);
     // Drop the authored opinion: MainWindow runs "attr.clear <path> <name>".
     void attrClearRequested(const QString& primPath, const QString& attrName);
+    // Add-menu entries: MainWindow runs "reference.add"/"payload.add"
+    // "<path> <assetPath>" and "xform.add <path> <opType>". Stage up-axis
+    // edits reuse attrSetRequested on the default prim ("upAxis", token).
+    void referenceAddRequested(const QString& primPath, const QString& assetPath);
+    void payloadAddRequested(const QString& primPath, const QString& assetPath);
+    void xformAddRequested(const QString& primPath, const QString& opType);
 
 private:
     // Rebuild is coalesced: several refresh triggers in one event-loop turn
@@ -63,6 +71,11 @@ private:
     QWidget* makeSection(const PrimProperties::Section& section);
     QWidget* makeRow(const QString& pathText, const PrimProperties::Entry& entry);
     void promptAddAttribute();
+    // QFileDialog helper for the Reference/Payload entries; returns the
+    // selected path with '/' separators, empty when cancelled.
+    QString promptAssetPath(const QString& title);
+    // Grey out the prim-dependent Add-menu entries when no prim is shown.
+    void updateAddMenuState();
 
     pxr::UsdStageRefPtr stage_;
     pxr::SdfPath path_;
@@ -71,6 +84,13 @@ private:
     QVBoxLayout* outerLayout_ = nullptr; // header + scroll area
     QScrollArea* scroll_ = nullptr;
     QWidget* content_ = nullptr;         // replaced on every rebuild
+
+    // "+ Add" menu; enabled-state tracks whether a prim is shown.
+    QAction* actAttribute_ = nullptr;
+    QAction* actReference_ = nullptr;
+    QAction* actPayload_ = nullptr;
+    QAction* actStage_ = nullptr;    // "Stage" submenu entry
+    QAction* actXform_ = nullptr;    // "TransformOp" submenu entry
     // Section titles the user collapsed; survives rebuilds within a session.
     QSet<QString> collapsed_;
     bool rebuildPending_ = false;

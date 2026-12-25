@@ -105,7 +105,8 @@ plugin tree); `PropertyPanelTests` covers the Qt-free prim property model
 (`PrimProperties`: sections, schema/custom attribute rows, value round-trips
 for every editable value type); `PropertyDockTests` drives the *Properties*
 dock widget itself (section rebuilds, editors, the authored checkbox emitting
-`attr.clear`, combo commits emitting `attr.set`). All of these need the
+`attr.clear`, combo commits emitting `attr.set`, the "+ Add" menu entries and
+the full-width section header bars). All of these need the
 Release configuration built first.
 
 The OpenUSD build installed by `ThirdParty\BuildUsd.bat` includes OpenSubdiv.
@@ -320,6 +321,16 @@ selected `SdfPath`, so it never caches prim or attribute handles across
   undo restores the exact previous value). Ctrl+Z restores values; the dock
   rebuilds itself from `UsdNotice::ObjectsChanged`, preserving collapsed
   sections and in-progress editor text.
+* The "+ Add" button in the sticky header mirrors the Omniverse property
+  panel's Add menu: *Attribute* (name/type/value dialog), *Reference* and
+  *Payload* (file dialog, runs `reference.add`/`payload.add`), *Stage*
+  (set the stage up-axis Y/Z on the default prim) and *TransformOp*
+  (translate/rotate*/orient/scale/transform via `xform.add`, which also
+  maintains `xformOpOrder`). *Visual Scripting*, *Physics* and *Rendering*
+  are disabled placeholders; prim-dependent entries grey out when nothing
+  is selected.
+* Section titles render as full-width collapsible header bars, following
+  the reference screenshot.
 * Oversized text values and unsupported types are shown read-only; relationships
   and `xformOpOrder` are on the read-mostly list for now.
 

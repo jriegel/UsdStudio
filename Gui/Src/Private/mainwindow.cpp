@@ -841,6 +841,22 @@ void MainWindow::createDockWindows()
     runCommand(commandRegistry->create("attr.clear", std::span<const std::string_view>(views)));
   });
 
+  // Add-menu commands: reference.add/payload.add/xform.add all take two
+  // string arguments (path + asset path or op type).
+  const auto runAdd = [this](const char* cmd, const QString& path, const QString& arg) {
+    const std::array<std::string, 2> args{ path.toStdString(), arg.toStdString() };
+    std::vector<std::string_view> views;
+    for (const std::string& a : args)
+      views.push_back(a);
+    runCommand(commandRegistry->create(cmd, std::span<const std::string_view>(views)));
+  };
+  connect(propertyDock, &PropertyDock::referenceAddRequested, this,
+          [runAdd](const QString& path, const QString& file) { runAdd("reference.add", path, file); });
+  connect(propertyDock, &PropertyDock::payloadAddRequested, this,
+          [runAdd](const QString& path, const QString& file) { runAdd("payload.add", path, file); });
+  connect(propertyDock, &PropertyDock::xformAddRequested, this,
+          [runAdd](const QString& path, const QString& op) { runAdd("xform.add", path, op); });
+
   QAction *propsAction = propsDock->toggleViewAction();
   propsAction->setStatusTip(tr("Show or hide the prim property editor"));
   viewMenu->addAction( propsAction );

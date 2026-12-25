@@ -7,6 +7,10 @@
 //   * commits leave the dock through the command request signals: unchecking
 //     the authored box fires attrClearRequested, picking a purpose token
 //     fires attrSetRequested with the bare token text,
+//   * the "+ Add" menu offers the eight Omniverse-style entries, keeps the
+//     three placeholder entries disabled, and the TransformOp submenu fires
+//     xformAddRequested,
+//   * section headers stretch across the dock like header bars,
 //   * an empty selection falls back to the hint state.
 
 #include <Properties/PropertyDock.h>
@@ -23,9 +27,11 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QLabel>
+#include <QMenu>
 #include <QToolButton>
 
 #include <iostream>
+#include <iterator>
 #include <string_view>
 #include <vector>
 
@@ -132,14 +138,84 @@ int main(int argc, char** argv)
               "combo choice requests attr.set with the bare token");
     }
 
-    // Empty selection -> hint state, no section buttons.
+    // ------------------------------------------------------------- Add menu ---
+
+    std::vector<std::pair<QString, QString>> xformAdds;
+    QObject::connect(&dock, &PropertyDock::xformAddRequested,
+                     [&xformAdds](const QString& p, const QString& op) { xformAdds.push_back({ p, op }); });
+
+    QToolButton* addButton = dock.findChild<QToolButton*>(QStringLiteral("addButton"));
+    check(addButton != nullptr && addButton->menu() != nullptr, "the header has a + Add button with a menu");
+    if (addButton && addButton->menu())
+    {
+        const QList<QAction*> entries = addButton->menu()->actions();
+        static const char* const expected[] = { "Attribute...", "Reference...", "Payload...",
+            "Stage", "Visual Scripting", "Physics", "Rendering", "TransformOp" };
+        bool menuOk = entries.size() == std::size(expected);
+        for (std::size_t i = 0; i < std::size(expected) && menuOk; ++i)
+            menuOk = entries[static_cast<int>(i)]->text() == QLatin1String(expected[i]);
+        check(menuOk, "Add menu offers the eight Omniverse-style entries");
+
+        bool placeholdersOff = true, primEntriesOn = true;
+        for (const QAction* a : entries)
+        {
+            const QString t = a->text();
+            if (t == QLatin1String("Visual Scripting") || t == QLatin1String("Physics")
+                || t == QLatin1String("Rendering"))
+                placeholdersOff = placeholdersOff && !a->isEnabled();
+            else
+                primEntriesOn = primEntriesOn && a->isEnabled();
+        }
+        check(placeholdersOff, "Visual Scripting/Physics/Rendering are disabled placeholders");
+        check(primEntriesOn, "prim-dependent entries are enabled while a prim is shown");
+
+        QAction* xformEntry = nullptr;
+        for (QAction* a : entries)
+            if (a->text() == QLatin1String("TransformOp"))
+                xformEntry = a;
+        QMenu* xformMenu = xformEntry ? xformEntry->menu() : nullptr;
+        const QList<QAction*> ops = xformMenu ? xformMenu->actions() : QList<QAction*>();
+        check(xformMenu != nullptr && ops.size() == 8 && ops.front()->text() == QLatin1String("translate")
+                  && ops.back()->text() == QLatin1String("transform"),
+              "TransformOp submenu lists the xform.add ops");
+        if (!ops.isEmpty())
+            ops.front()->trigger();
+        check(xformAdds.size() == 1 && xformAdds[0].first == QStringLiteral("/Box")
+                  && xformAdds[0].second == QStringLiteral("translate"),
+              "TransformOp/translate requests xform.add on the shown prim");
+    }
+
+    // --------------------------------------------------- section header bars ---
+
+    dock.resize(320, 600);
+    dock.show();
+    QCoreApplication::processEvents();
+    const auto headerBars = dock.findChildren<QToolButton*>(QStringLiteral("propSectionHeader"));
+    bool barsSpanWidth = !headerBars.isEmpty();
+    for (const QToolButton* b : headerBars)
+        barsSpanWidth = barsSpanWidth
+            && b->sizePolicy().horizontalPolicy() == QSizePolicy::Expanding
+            && b->width() >= dock.width() - 40; // minus dock/scroll margins
+    check(barsSpanWidth, "section headers span the full dock width like bars");
+    dock.hide();
+
+    // Empty selection -> hint state; only the Add button is left, disabled.
     dock.setPrimPath(SdfPath());
     QCoreApplication::processEvents();
     const auto headsAfter = dock.findChildren<QToolButton*>();
     bool onlyAddButton = !headsAfter.isEmpty();
     for (const QToolButton* b : headsAfter)
-        onlyAddButton = onlyAddButton && b->text() == QStringLiteral("+ Attribute");
+        onlyAddButton = onlyAddButton && b->text() == QStringLiteral("+ Add");
     check(onlyAddButton, "empty selection rebuilds to the hint state");
+    if (addButton && addButton->menu())
+    {
+        bool entriesOff = true;
+        for (const QAction* a : addButton->menu()->actions())
+            if (a->text() != QLatin1String("Visual Scripting") && a->text() != QLatin1String("Physics")
+                && a->text() != QLatin1String("Rendering"))
+                entriesOff = entriesOff && !a->isEnabled();
+        check(entriesOff, "Add-menu entries grey out when no prim is shown");
+    }
 
     std::cout << (failures ? "FAILURES: " : "ALL PASSED")
               << (failures ? std::to_string(failures) : "") << std::endl;

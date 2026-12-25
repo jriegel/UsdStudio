@@ -64,7 +64,14 @@ current because they are generated from the live registries.
    UsdStudioCmd --remote prim.define /New/Thing --type Xform
    UsdStudioCmd --remote attr.set /New/Thing width 1.5
    UsdStudioCmd --remote attr.set /Some/Path xformOp:translate "1,2,3"
+   UsdStudioCmd --remote xform.add /New/Thing translate      # op attr + order in one step
+   UsdStudioCmd --remote reference.add /New/Thing C:\assets\props.usd
    ```
+
+   `xform.add <prim> <op> [suffix]` creates the `xformOp:<op>` attribute with
+   its identity value and appends it to `xformOpOrder` (needs an Xformable
+   prim); `reference.add`/`payload.add <prim> <assetPath>` add file
+   references/payloads and refuse duplicates.
 
    Every edit reports `"undoable":true`. Use `--dry-run` to preview an edit
    without applying it.

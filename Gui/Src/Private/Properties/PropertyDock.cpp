@@ -9,10 +9,12 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDoubleSpinBox>
+#include <QFileDialog>
 #include <QHBoxLayout>
 #include <QInputDialog>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMenu>
 #include <QMessageBox>
 #include <QScrollArea>
 #include <QSpinBox>
@@ -128,6 +130,10 @@ QString defaultLiteralFor(const QString& type)
     return {};
 }
 
+// The transform ops "xform.add" understands, in TransformOp submenu order.
+const char* const kXformOps[] = { "translate", "rotateX", "rotateY", "rotateZ",
+    "rotateXYZ", "orient", "scale", "transform" };
+
 } // namespace
 
 PropertyDock::PropertyDock(QWidget* parent)
@@ -137,7 +143,19 @@ PropertyDock::PropertyDock(QWidget* parent)
     outerLayout_->setContentsMargins(4, 4, 4, 4);
     outerLayout_->setSpacing(4);
 
-    // Sticky header: which prim is shown, and the Add Attribute entry.
+    // Section headers render as full-width bars (Isaac Sim style); the
+    // widget itself sizes them via an expanding horizontal size policy.
+    setStyleSheet(QStringLiteral(
+        "QToolButton#propSectionHeader {"
+        "  background: palette(mid);"
+        "  border: none;"
+        "  padding: 5px 8px;"
+        "  font-weight: bold;"
+        "  text-align: left;"
+        "}"
+        "QToolButton#propSectionHeader:hover { background: palette(dark); }"));
+
+    // Sticky header: which prim is shown, and the Add menu.
     QWidget* header = makeHeader();
     outerLayout_->addWidget(header);
 
@@ -161,10 +179,78 @@ QWidget* PropertyDock::makeHeader()
     title->setTextInteractionFlags(Qt::TextSelectableByMouse);
     lay->addWidget(title, 1);
 
+    // Omniverse-style "Add" menu: attributes, references, payloads, the
+    // stage up-axis and transform ops; the metadata/schema presets are
+    // placeholders until their commands exist.
     QToolButton* addButton = new QToolButton(header);
-    addButton->setText(QStringLiteral("+ Attribute"));
-    addButton->setToolTip(QStringLiteral("Add a custom attribute (created on first commit)"));
-    connect(addButton, &QToolButton::clicked, this, &PropertyDock::promptAddAttribute);
+    addButton->setObjectName(QStringLiteral("addButton"));
+    addButton->setText(QStringLiteral("+ Add"));
+    addButton->setToolTip(QStringLiteral("Add to the selected prim"));
+    addButton->setPopupMode(QToolButton::InstantPopup);
+
+    QMenu* menu = new QMenu(addButton);
+
+    actAttribute_ = menu->addAction(QStringLiteral("Attribute..."));
+    actAttribute_->setToolTip(QStringLiteral("Add a custom attribute (created on first commit)"));
+    connect(actAttribute_, &QAction::triggered, this, &PropertyDock::promptAddAttribute);
+
+    actReference_ = menu->addAction(QStringLiteral("Reference..."));
+    actReference_->setToolTip(QStringLiteral("Add a file reference to this prim"));
+    connect(actReference_, &QAction::triggered, this, [this]() {
+        const QString file = promptAssetPath(QStringLiteral("Add Reference"));
+        if (!file.isEmpty())
+            Q_EMIT referenceAddRequested(QString::fromStdString(path_.GetAsString()), file);
+    });
+
+    actPayload_ = menu->addAction(QStringLiteral("Payload..."));
+    actPayload_->setToolTip(QStringLiteral("Add a USD payload to this prim"));
+    connect(actPayload_, &QAction::triggered, this, [this]() {
+        const QString file = promptAssetPath(QStringLiteral("Add Payload"));
+        if (!file.isEmpty())
+            Q_EMIT payloadAddRequested(QString::fromStdString(path_.GetAsString()), file);
+    });
+
+    QMenu* stageMenu = menu->addMenu(QStringLiteral("Stage"));
+    stageMenu->setToolTipsVisible(true);
+    for (const char* axis : { "Y", "Z" })
+    {
+        QAction* axisAction = stageMenu->addAction(QStringLiteral("Set Up Axis %1").arg(QLatin1String(axis)));
+        axisAction->setToolTip(QStringLiteral("Author the stage upAxis on the default prim"));
+        connect(axisAction, &QAction::triggered, this, [this, axis]() {
+            const UsdPrim defaultPrim = stage_ ? stage_->GetDefaultPrim() : UsdPrim();
+            if (!defaultPrim)
+            {
+                QMessageBox::information(this, QStringLiteral("Set Up Axis"),
+                    QStringLiteral("The stage has no default prim to author upAxis on."));
+                return;
+            }
+            Q_EMIT attrSetRequested(QString::fromStdString(defaultPrim.GetPath().GetAsString()),
+                QStringLiteral("upAxis"), QString::fromLatin1(axis), QStringLiteral("token"));
+        });
+    }
+    actStage_ = stageMenu->menuAction();
+
+    for (const char* placeholder : { "Visual Scripting", "Physics", "Rendering" })
+    {
+        QAction* action = menu->addAction(QString::fromLatin1(placeholder));
+        action->setEnabled(false);
+        action->setToolTip(QStringLiteral("Not available yet in USDStudio"));
+    }
+
+    QMenu* xformMenu = menu->addMenu(QStringLiteral("TransformOp"));
+    xformMenu->setToolTipsVisible(true);
+    for (const char* op : kXformOps)
+    {
+        QAction* opAction = xformMenu->addAction(QString::fromLatin1(op));
+        opAction->setToolTip(QStringLiteral("Add an xformOp:%1 op with its identity value").arg(QLatin1String(op)));
+        connect(opAction, &QAction::triggered, this, [this, op]() {
+            Q_EMIT xformAddRequested(QString::fromStdString(path_.GetAsString()), QString::fromLatin1(op));
+        });
+    }
+    actXform_ = xformMenu->menuAction();
+
+    addButton->setMenu(menu);
+    updateAddMenuState();
     lay->addWidget(addButton);
 
     return header;
@@ -208,6 +294,8 @@ void PropertyDock::scheduleRebuild()
 
 void PropertyDock::rebuild()
 {
+    updateAddMenuState();
+
     // Reflect the prim we are showing in the sticky header.
     if (QWidget* header = outerLayout_->itemAt(0) ? outerLayout_->itemAt(0)->widget() : nullptr)
     {
@@ -277,10 +365,13 @@ QWidget* PropertyDock::makeSection(const PrimProperties::Section& section)
 
     const QString title = QString::fromStdString(section.title);
     QToolButton* header = new QToolButton(box);
+    header->setObjectName(QStringLiteral("propSectionHeader"));
     header->setText(title);
     header->setCheckable(true);
     header->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
     header->setArrowType(collapsed_.contains(title) ? Qt::RightArrow : Qt::DownArrow);
+    // The stylesheet paints it as a bar; stretching it spans the dock width.
+    header->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
 
     QWidget* body = new QWidget(box);
     QVBoxLayout* bodyLay = new QVBoxLayout(body);
@@ -558,4 +649,27 @@ void PropertyDock::promptAddAttribute()
     }
 
     Q_EMIT attrSetRequested(QString::fromStdString(path_.GetAsString()), name, value, type);
+}
+
+QString PropertyDock::promptAssetPath(const QString& title)
+{
+    if (!stage_ || path_.IsEmpty())
+        return {};
+    QString file = QFileDialog::getOpenFileName(this, title, QString(),
+        QStringLiteral("USD files (*.usd *.usda *.usdc *.usdz);;All files (*)"));
+    if (file.isEmpty())
+        return {};
+    // Stage-relative asset paths always use '/'; Qt hands us native '\'.
+    file.replace(QLatin1Char('\\'), QLatin1Char('/'));
+    return file;
+}
+
+void PropertyDock::updateAddMenuState()
+{
+    const bool hasPrim = stage_ && !path_.IsEmpty() && stage_->GetPrimAtPath(path_);
+    for (QAction* action : { actAttribute_, actReference_, actPayload_, actStage_, actXform_ })
+    {
+        if (action)
+            action->setEnabled(hasPrim);
+    }
 }
