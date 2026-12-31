@@ -65,7 +65,10 @@ public:
 
     // Starts the interpreter. Calling it again with the same or an empty config
     // is a no-op that returns true. On failure 'error' holds the reason.
-    bool initialize(const Config& config = {}, std::string* error = nullptr);
+    // Two overloads instead of a default argument: GCC rejects Config{} as a
+    // default argument while PythonEngine itself is still incomplete.
+    bool initialize(std::string* error = nullptr);
+    bool initialize(const Config& config, std::string* error = nullptr);
 
     // Finalizes the interpreter again. Only meant for tests: afterwards no
     // further python call may happen except a fresh initialize().

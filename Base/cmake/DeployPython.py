@@ -10,6 +10,11 @@ build. The result is a self contained runtime that the C++ side starts up:
     <out>/python/python.exe        so pip and python tooling work as usual
     <out>/python/Lib/site-packages/pxr/   the OpenUSD python bindings
 
+On Linux/macOS the stdlib goes to the same Lib/ folder (PythonEngine points
+CPython at it through pyConfig.stdlib_dir), libpython is copied from the
+system lib dir into the python home, and pip is taken from the distro's
+dist-packages folder.
+
 Only changed files are copied, so re-running it on every build is cheap. The
 site-packages of the *host* python are deliberately not copied - they belong to
 the developer machine, not to the application; pip-installed libraries must land
@@ -122,12 +127,18 @@ def main():
 
     # pip: taken from the host install when it has one, otherwise bootstrapped
     # below with ensurepip.
-    host_site_packages = paths["purelib"]
+    host_site_packages = [paths["purelib"]]
+    if os.name != "nt":
+        # Debian/Ubuntu carry pip in dist-packages, not in the purelib folder.
+        host_site_packages.append(os.path.join(paths["stdlib"], "dist-packages"))
+        host_site_packages.append("/usr/lib/python3/dist-packages")
     pip_present = False
-    if os.path.isdir(host_site_packages):
-        for name in sorted(os.listdir(host_site_packages)):
+    for purelib in host_site_packages:
+        if not os.path.isdir(purelib):
+            continue
+        for name in sorted(os.listdir(purelib)):
             if name == "pip" or name.startswith("pip-") or name in ("setuptools", "wheel"):
-                src = os.path.join(host_site_packages, name)
+                src = os.path.join(purelib, name)
                 if os.path.isdir(src):
                     copied, _ = sync_tree(src, os.path.join(site_packages, name), skip_dirs=False)
                     total_copied += copied
@@ -149,6 +160,14 @@ def main():
         candidates.append(os.path.join(install_dir, "python3.dll"))
         candidates.append(os.path.join(install_dir, "python.exe"))
         candidates.append(os.path.join(install_dir, "pythonw.exe"))
+    else:
+        # Linux/macOS: libpython lives in the multiarch lib dir rather than
+        # next to the interpreter. Copy the real file under its SONAME so the
+        # RPATH that points at <out>/python resolves it.
+        libdir = sysconfig.get_config_var("LIBDIR") or ""
+        if runtime and libdir:
+            real = os.path.realpath(os.path.join(libdir, runtime))
+            candidates.append(real)
     for source in candidates:
         if sync_file(source, os.path.join(home, os.path.basename(source))):
             total_copied += 1

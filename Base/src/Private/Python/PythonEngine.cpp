@@ -19,6 +19,13 @@ namespace UsdStudio::Base
 namespace
 {
 
+// std::filesystem::u8path() is deprecated in C++20 (and warns on GCC 15);
+// this is the same UTF-8 string -> path conversion without it.
+std::filesystem::path u8path(const std::string& text)
+{
+    return std::filesystem::path(std::u8string(text.begin(), text.end()));
+}
+
 // Replaces sys.stdout/sys.stderr. Every write goes to the engine's handler, so
 // script output can show up in the GUI log or on the CLI's stderr while stdout
 // itself stays reserved for the CLI's JSON contract.
@@ -289,6 +296,11 @@ void PythonEngine::registerModule(std::string name, ModuleInit init)
     modules_.push_back({std::move(name), init});
 }
 
+bool PythonEngine::initialize(std::string* error)
+{
+    return initialize(Config{}, error);
+}
+
 bool PythonEngine::initialize(const Config& config, std::string* error)
 {
     if (initialized_) {
@@ -378,10 +390,17 @@ bool PythonEngine::startRuntime(std::string* error)
         (config_.pythonHome /
          ("python" + std::to_string(PY_MAJOR_VERSION) + std::to_string(PY_MINOR_VERSION) + ".exe"))
             .string();
+    // DeployPython.py keeps one layout on every platform: the stdlib lives in
+    // <home>/Lib. POSIX would otherwise derive it from the home directory as
+    // <home>/lib/pythonXY, so point CPython at the deployed folder explicitly.
+    const std::wstring stdlib = (config_.pythonHome / "Lib").wstring();
     const PyStatus homeStatus = PyConfig_SetBytesString(&pyConfig, &pyConfig.home, home.c_str());
     const PyStatus exeStatus = PyConfig_SetBytesString(&pyConfig, &pyConfig.executable,
                                                        executable.c_str());
-    if (PyStatus_Exception(homeStatus) || PyStatus_Exception(exeStatus)) {
+    const PyStatus stdlibStatus = PyConfig_SetString(&pyConfig, &pyConfig.stdlib_dir,
+                                                     stdlib.c_str());
+    if (PyStatus_Exception(homeStatus) || PyStatus_Exception(exeStatus) ||
+        PyStatus_Exception(stdlibStatus)) {
         PyConfig_Clear(&pyConfig);
         if (error)
             *error = "failed to configure the python home";
@@ -462,6 +481,12 @@ void PythonEngine::installOutputRedirect()
 
 void PythonEngine::installSearchPaths()
 {
+    // The app's own site-packages: DeployPython.py puts the pxr bindings and
+    // every 'pip install' there. POSIX would otherwise derive the location
+    // from the executable's prefix instead of the configured home.
+    if (!config_.pythonHome.empty())
+        addSearchPath(config_.pythonHome / "Lib" / "site-packages");
+
     for (const auto& path : config_.searchPaths)
         addSearchPath(path);
 }
@@ -576,7 +601,7 @@ bool PythonEngine::runFile(const std::string& path, std::string* error)
 
     FILE* file = nullptr;
 #if defined(_WIN32)
-    if (_wfopen_s(&file, std::filesystem::u8path(path).wstring().c_str(), L"rb") != 0 || !file)
+    if (_wfopen_s(&file, u8path(path).wstring().c_str(), L"rb") != 0 || !file)
         file = nullptr;
 #else
     file = fopen(path.c_str(), "rb");
@@ -593,7 +618,7 @@ bool PythonEngine::runFile(const std::string& path, std::string* error)
 
     // Run the script the way "python script.py" would: __file__ is set and the
     // modules next to the script are importable. Scripts rely on both.
-    addSearchPath(std::filesystem::path(std::filesystem::u8path(path)).parent_path());
+    addSearchPath(u8path(path).parent_path());
     if (globals) {
         PyObject* file = PyUnicode_DecodeFSDefaultAndSize(path.data(),
             static_cast<Py_ssize_t>(path.size()));
@@ -622,6 +647,14 @@ bool PythonEngine::runFile(const std::string& path, std::string* error)
 
 std::filesystem::path PythonEngine::packageDirectory() const
 {
+    // DeployPython.py keeps one layout on every platform: the app's packages
+    // live in <home>/Lib/site-packages. A running interpreter would report the
+    // host's sysconfig scheme instead (posix_local on Debian:
+    // <home>/local/lib/pythonXY/dist-packages), which is neither where the
+    // deploy puts pxr nor where pipInstall() lands packages.
+    if (!config_.pythonHome.empty())
+        return config_.pythonHome / "Lib" / "site-packages";
+
     if (initialized_) {
         GilGuard guard;
         PyObject* sysconfig = PyImport_ImportModule("sysconfig");
@@ -631,7 +664,7 @@ std::filesystem::path PythonEngine::packageDirectory() const
         if (purelib) {
             const char* text = PyUnicode_AsUTF8(purelib);
             if (text)
-                result = std::filesystem::u8path(text);
+                result = u8path(text);
             Py_DECREF(purelib);
         } else {
             PyErr_Clear();
@@ -669,6 +702,20 @@ bool PythonEngine::pipInstall(const std::string& spec, std::string* output)
             PyList_Append(argv, text);
             Py_DECREF(text);
         }
+    }
+    // Land the install in the app's own site-packages: without --target pip
+    // follows the interpreter's sysconfig scheme (posix_local on Debian),
+    // which points outside the deployed layout.
+    const std::string target = packageDirectory().string();
+    if (!target.empty()) {
+        PyObject* flag = PyUnicode_FromString("--target");
+        PyObject* dir = PyUnicode_DecodeFSDefault(target.c_str());
+        if (flag && dir) {
+            PyList_Append(argv, flag);
+            PyList_Append(argv, dir);
+        }
+        Py_XDECREF(flag);
+        Py_XDECREF(dir);
     }
     PyObject* specText = PyUnicode_FromStringAndSize(spec.data(), static_cast<Py_ssize_t>(spec.size()));
     if (specText) {

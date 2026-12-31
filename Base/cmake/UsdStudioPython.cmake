@@ -16,13 +16,19 @@ set(USDSTUDIO_PYTHON_DEPLOY_INCLUDED TRUE)
 
 find_package(Python3 REQUIRED COMPONENTS Interpreter Development)
 
-# Folder holding pxr/ inside the OpenUSD installation.
+# Folder holding pxr/ inside the OpenUSD installation. The Windows build
+# (build_usd.py defaults) uses lib/site-packages, the Linux build is driven by
+# ThirdParty/BuildUsd.sh with --python-install-dir lib/python.
 function(usdstudio_pxr_site_packages out)
-    set(candidate "${OPENUSD_ROOT}/lib/site-packages")
-    if(NOT EXISTS "${candidate}/pxr")
-        set(candidate "")
-    endif()
-    set(${out} "${candidate}" PARENT_SCOPE)
+    foreach(candidate
+            "${OPENUSD_ROOT}/lib/site-packages"
+            "${OPENUSD_ROOT}/lib/python")
+        if(EXISTS "${candidate}/pxr")
+            set(${out} "${candidate}" PARENT_SCOPE)
+            return()
+        endif()
+    endforeach()
+    set(${out} "" PARENT_SCOPE)
 endfunction()
 
 function(usdstudio_deploy_python target)

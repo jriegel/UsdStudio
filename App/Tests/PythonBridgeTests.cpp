@@ -312,7 +312,10 @@ int main()
         std::ofstream out(script);
         out << "import usdstudio.app as app\napp.define_prim('/BridgeRan')\napp.log('ran')\n";
     }
-    const std::array<std::string_view, 1> runArgs{ std::string_view(script.generic_string()) };
+    // The views point into this string: generic_string() would return a
+    // temporary whose buffer is freed (and reused) before create() reads it.
+    const std::string scriptPath = script.generic_string();
+    const std::array<std::string_view, 1> runArgs{ std::string_view(scriptPath) };
     bool runOk = true;
     try
     {
