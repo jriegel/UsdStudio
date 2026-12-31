@@ -36,6 +36,7 @@
 #include "pxr/usd/usdGeom/xformOp.h"
 
 #include <algorithm>
+#include <cstdint>
 #include <cstdio>
 #include <string>
 #include <vector>
@@ -107,7 +108,10 @@ std::string matrixStr(const M& m)
 std::string elemStr(const TfToken& t) { return t.GetString(); }
 std::string elemStr(const std::string& s) { return "\"" + s + "\""; }
 std::string elemStr(const SdfAssetPath& p) { return p.GetAssetPath(); }
+// Constrained on the vector traits so the generic fallback does not swallow
+// scalar array elements (long, unsigned long, ...), which have no dimension.
 template <class V>
+    requires requires { V::dimension; }
 std::string elemStr(const V& v) { return tupleStr(v); }
 std::string elemStr(bool b) { return b ? "true" : "false"; }
 std::string elemStr(char v) { return numStr(static_cast<double>(v)); }
@@ -116,6 +120,8 @@ std::string elemStr(short v) { return numStr(v); }
 std::string elemStr(unsigned short v) { return numStr(v); }
 std::string elemStr(int v) { return numStr(v); }
 std::string elemStr(unsigned int v) { return numStr(v); }
+std::string elemStr(long v) { return numStr(static_cast<double>(v)); }
+std::string elemStr(unsigned long v) { return numStr(static_cast<double>(v)); }
 std::string elemStr(long long v) { return numStr(static_cast<double>(v)); }
 std::string elemStr(unsigned long long v) { return numStr(static_cast<double>(v)); }
 std::string elemStr(float v) { return numStr(v); }
@@ -162,8 +168,12 @@ std::string heldValueStr(const VtValue& v)
     USDSTUDIO_FMT_HOLD(unsigned short)
     USDSTUDIO_FMT_HOLD(int)
     USDSTUDIO_FMT_HOLD(unsigned int)
-    USDSTUDIO_FMT_HOLD(long long int)
-    USDSTUDIO_FMT_HOLD(unsigned long long int)
+    // std::int64_t/uint64_t, not long long: on Linux x86_64 int64_t is
+    // `long`, and VtValue::IsHolding matches on type_info (long long is a
+    // different type there), so a `long long` probe would miss and format
+    // as "".
+    USDSTUDIO_FMT_HOLD(std::int64_t)
+    USDSTUDIO_FMT_HOLD(std::uint64_t)
     USDSTUDIO_FMT_HOLD(float)
     USDSTUDIO_FMT_HOLD(double)
     USDSTUDIO_FMT_HOLD(GfHalf)

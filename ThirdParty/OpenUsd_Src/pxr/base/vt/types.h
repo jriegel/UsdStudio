@@ -48,7 +48,7 @@ VT_VALUE_TYPE_CAN_TRANSFORM(GfDuration);
 ((      GfDuration,            Duration ))
 
 #define VT_INTEGRAL_BUILTIN_VALUE_TYPES     \
-((      bool,                  Bool   ))    \
+((      bool,                  Boolean ))   \
 ((      char,                  Char   ))    \
 ((      unsigned char,         UChar  ))    \
 ((      short,                 Short  ))    \
@@ -187,6 +187,19 @@ template<typename T> class VtArrayEditBuilder;
 using TF_PP_CAT(Vt, TF_PP_CAT(VT_TYPE_NAME(elem), ArrayEditBuilder)) \
     = VtArrayEditBuilder< VT_TYPE(elem) >;
 TF_PP_SEQ_FOR_EACH(VT_ARRAY_EDIT_BUILDER_ALIAS, ~, VT_SCALAR_VALUE_TYPES)
+
+// Workaround for X11's <Xlib.h> (pulled in transitively by Qt on Linux),
+// which contains `#define Bool int`.  That object-like macro silently
+// rewrites the `Bool` tuple element of VT_INTEGRAL_BUILTIN_VALUE_TYPES
+// whenever the aliases above or VT_VALUE_TYPES_2 are expanded in a
+// translation unit that has already seen Xlib.h, corrupting generated names
+// like VtBoolArray into VtintArray (and breaking the VT_FOR_EACH_VALUE_TYPE
+// dispatch in vt/visitValue.h with "VtintArray was not declared").  Naming
+// the tuple `Boolean` avoids the collision; alias the conventional spellings
+// back for clients that name VtBoolArray (and friends) directly.
+using VtBoolArray = VtBooleanArray;
+using VtBoolArrayEdit = VtBooleanArrayEdit;
+using VtBoolArrayEditBuilder = VtBooleanArrayEditBuilder;
 
 // The following preprocessor code generates the boost pp sequence for
 // all array value types (VT_ARRAY_VALUE_TYPES)

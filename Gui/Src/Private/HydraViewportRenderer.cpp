@@ -1,13 +1,31 @@
 // OpenUSD must select the Vulkan platform before Qt includes Vulkan headers.
-#include "pxr/imaging/hgiVulkan/vulkan.h"
+// On Linux that platform is Xlib, so <X11/Xlib.h> lands in this TU and its
+// legacy macros (Status, True, CursorShape, ...) collide with Qt's identifiers.
+// Include Xlib first and undef every macro that Qt also uses; the Windows
+// platform pulls <windows.h> in the same way and needs the same treatment.
+#include <X11/Xlib.h>
 
-// Vulkan's Xlib platform headers define macros that collide with Qt and USD.
-#ifdef Bool
+#undef Always
+#undef Below
 #undef Bool
-#endif
-#ifdef None
+#undef Complex
+#undef Convex
+#undef CurrentTime
+#undef CursorShape
+#undef Expose
+#undef False
+#undef FocusIn
+#undef FocusOut
+#undef FontChange
+#undef GrayScale
+#undef KeyPress
+#undef KeyRelease
+#undef NOMINMAX
 #undef None
-#endif
+#undef Status
+#undef Success
+#undef True
+#undef Unsorted
 
 #include "HydraViewportRenderer.h"
 
