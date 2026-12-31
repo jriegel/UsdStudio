@@ -41,6 +41,48 @@ endif()
 # pxrTargets reference OpenGL::GL (garch/hgiGL/usdImagingGL); the package
 # config does not find_dependency(OpenGL) itself, so resolve it first.
 find_package(OpenGL REQUIRED)
+
+# OpenUSD links hgiVulkan PRIVATE against Vulkan::shaderc_combined, and
+# CMake leaks that into the exported INTERFACE_LINK_LIBRARIES of the
+# imported hgiVulkan target - which would bake the SDK's static
+# libshaderc_combined.a (880 glslang T symbols) into every executable.
+# The exe's symbols then interpose libshaderc.so.1's PLT calls with an
+# ODR-mismatched glslang, crashing the first shader compile (garbage
+# indices inside glslang::TBuiltIns::addQueryFunctions). Patch the
+# exported target file before find_package(pxr) loads it: a set_property
+# on the imported target itself leaks into UsdStudioGuiLib's own
+# consumer graph and trips CMake's self-reference check during
+# generation. Idempotent - a clean config leaves the stripped line
+# behind. hgiVulkan resolves shaderc at runtime through the deployed
+# libshaderc.so.1 (on the executables' RUNPATH), so Vulkan::shaderc_combined
+# is no longer a required link dependency. Bracket arguments keep the
+# literal pattern intact (CMake 4.2 no longer treats '...' as a quoted
+# argument section, so quotes/space mangling would corrupt the match).
+set(_hgiVulkan_leak
+  [[  INTERFACE_LINK_LIBRARIES "arch;hgi;tf;trace;Vulkan::Vulkan;Vulkan::shaderc_combined;]])
+set(_hgiVulkan_patched
+  [[  INTERFACE_LINK_LIBRARIES "arch;hgi;tf;trace;Vulkan::Vulkan;]])
+foreach(_pxr_targets_file
+    "${OPENUSD_ROOT}/cmake/pxrTargets.cmake"
+    "${OPENUSD_ROOT}/build/OpenUsd_Src/pxrTargets.cmake")
+  if(EXISTS "${_pxr_targets_file}")
+    file(READ "${_pxr_targets_file}" _pxr_targets_content)
+    string(FIND "${_pxr_targets_content}" "${_hgiVulkan_leak}" _hgiVulkan_leak_pos)
+    if(NOT _hgiVulkan_leak_pos EQUAL -1)
+      string(REPLACE "${_hgiVulkan_leak}" "${_hgiVulkan_patched}"
+        _pxr_targets_content "${_pxr_targets_content}")
+      file(WRITE "${_pxr_targets_file}" "${_pxr_targets_content}")
+      message(STATUS
+        "Stripped Vulkan::shaderc_combined from hgiVulkan's exported interface in ${_pxr_targets_file}")
+    endif()
+  endif()
+endforeach()
+unset(_pxr_targets_file)
+unset(_pxr_targets_content)
+unset(_hgiVulkan_leak)
+unset(_hgiVulkan_patched)
+unset(_hgiVulkan_leak_pos)
+
 find_package(pxr CONFIG REQUIRED PATHS "${OPENUSD_ROOT}" NO_DEFAULT_PATH)
 
 add_library(UsdStudioOpenUSD INTERFACE)
@@ -91,6 +133,11 @@ if(BUILD_GUI)
   endforeach()
 
   if(TARGET hgiVulkan)
+    # The exported-interface strip happened before find_package(pxr); see
+    # above. Keep requesting the component anyway: if a future OpenUSD
+    # export ever stops matching the strip pattern, the target still
+    # exists and generation degrades to the (crashy) static link instead
+    # of failing with "Vulkan::shaderc_combined ... target was not found".
     find_package(Vulkan REQUIRED COMPONENTS shaderc_combined)
     set(USDSTUDIO_HGI_VULKAN hgiVulkan)
   elseif(WIN32 AND EXISTS "${OPENUSD_ROOT}/lib/usd_hgiVulkan.lib")

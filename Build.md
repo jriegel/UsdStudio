@@ -390,6 +390,37 @@ Likewise, rebuild OpenUSD if its CMake package exports a native HgiVulkan
 target but the corresponding library is missing.
 Both scripts automatically find the SDK installed by Setup.
 
+Two fixes make Hydra's renderer-plugin discovery reliable on Linux. OpenUSD's
+`HdRendererPlugin::_CreateRendererFromRenderDelegate` probes `IsSupported()`
+with *null* create args, which fails whenever the platform-default Hgi cannot
+be created (on Linux that is HgiGL, whose GarchGLApi needs a live GL context)
+even though the caller already supplied a working Hgi through
+`rendererCreateArgs` - every plugin is then skipped and the viewer reports
+"No renderer plugins found!". The tracked `ThirdParty/OpenUsd_Src` copy adds
+a non-virtual `HdRendererPlugin::_CreateDelegate(rendererCreateArgs)` that
+probes with the caller's args instead, so only `libusd_hd.so` needs rebuilding
+and plugins built against the base class keep working. Separately,
+`HydraViewportRenderer::initialize` touches `PlugRegistry` once before the
+first engine construction: the renderer-plugin registry answers from TfType
+lookups, which stay empty until the plug system has registered every
+plugInfo.json plugin. The OpenUSD installation must keep its top-level
+`plugin/usd/plugInfo.json` - restore it with `cmake --install .` in the
+OpenUSD build tree if a deployment lost it.
+
+OpenUSD links HgiVulkan against the Vulkan SDK's static
+`libshaderc_combined.a`, and CMake leaks that private link into the exported
+`hgiVulkan` target's `INTERFACE_LINK_LIBRARIES`. Every executable linking
+USD Imaging then bakes the SDK's glslang (~880 `T` symbols) into its own
+symbol table, which interposes `libshaderc.so.1`'s PLT calls with an
+ODR-mismatched glslang and crashes the first shader compile inside
+`glslang::TBuiltIns::addQueryFunctions`. The top-level CMakeLists strips
+`Vulkan::shaderc_combined` from both copies of OpenUSD's `pxrTargets.cmake`
+(the installed one and the build-tree copy `find_package(pxr)` actually
+reads) before the package loads it - idempotently, since the stripped line
+is what a clean config leaves behind. HgiVulkan resolves shaderc at runtime
+through the deployed `libshaderc.so.1`, which the executables' RUNPATH
+already carries.
+
 The executables are in `UnixBuild/bin`. Unlike the Windows build, Qt and
 OpenUSD runtimes are not deployed alongside the GUI executable.
 Launch the GUI with `./RunUsdStudio.sh` (or pass a different build directory

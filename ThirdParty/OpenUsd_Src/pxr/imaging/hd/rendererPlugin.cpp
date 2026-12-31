@@ -80,6 +80,43 @@ HdRendererPlugin::CreateDelegate(
     return result;
 }
 
+HdPluginRenderDelegateUniqueHandle
+HdRendererPlugin::_CreateDelegate(
+    const HdRendererCreateArgsSchema &rendererCreateArgs)
+{
+    // UsdStudio: the empty-args IsSupported() probe in CreateDelegate()
+    // fails when the platform-default Hgi cannot be created (e.g. Linux:
+    // CreatePlatformDefaultHgi() picks HgiGL, whose GarchGLApi fails without
+    // a live GL context) even though the caller already handed us a working
+    // Hgi through rendererCreateArgs. Probe with the caller's args instead.
+    if (!IsSupported(rendererCreateArgs)) {
+        return nullptr;
+    }
+
+    HdRendererPluginRegistry::GetInstance().AddPluginReference(this);
+
+    HdPluginRenderDelegateUniqueHandle result =
+        HdPluginRenderDelegateUniqueHandle(
+            HdRendererPluginHandle(this),
+            CreateRenderDelegate());
+
+    if (TfDebug::IsEnabled(HD_RENDERER_PLUGIN)) {
+        TF_DEBUG(HD_RENDERER_PLUGIN).Msg(
+            "%s instance of renderer plugin '%s' (created with "
+            "renderer-create args)\n",
+            result ? "Created" : "Failed to create",
+            GetPluginId().GetText());
+    }
+
+    // provide render delegate instance with display name to facilitate
+    // association of this renderer to other code and resources
+    if (result) {
+        result->_SetRendererDisplayName(GetDisplayName());
+    }
+
+    return result;
+}
+
 HdPluginRendererUniqueHandle
 HdRendererPlugin::CreateRenderer(
     HdSceneIndexBaseRefPtr const &sceneIndex,
@@ -146,7 +183,8 @@ HdRendererPlugin::_CreateRendererFromRenderDelegate(
     HdSceneIndexBaseRefPtr const &sceneIndex,
     const HdRendererCreateArgsSchema &rendererCreateArgs)
 {
-    HdPluginRenderDelegateUniqueHandle renderDelegate = CreateDelegate();
+    HdPluginRenderDelegateUniqueHandle renderDelegate =
+        _CreateDelegate(rendererCreateArgs);
     if (!renderDelegate) {
         return nullptr;
     }

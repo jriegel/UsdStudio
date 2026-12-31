@@ -120,6 +120,27 @@ public:
     HD_API
     HdPluginRenderDelegateUniqueHandle CreateDelegate(
         HdRenderSettingsMap const &settingsMap = {});
+
+protected:
+    ///
+    /// Create a render delegate for this plugin, tolerating renderer-create
+    /// args that no Hgi driver can support.
+    ///
+    /// _CreateRendererFromRenderDelegate() probes IsSupported() with *null*
+    /// args, which fails whenever the platform-default Hgi cannot be created
+    /// (e.g. Linux: CreatePlatformDefaultHgi() picks HgiGL, whose GarchGLApi
+    /// fails without a live GL context) even though the caller already
+    /// supplied a working Hgi through rendererCreateArgs. Fall back to
+    /// IsSupported(rendererCreateArgs) before creating the delegate.
+    ///
+    /// Non-virtual on purpose: it only changes the internal probe path, so
+    /// plugins built against the base class keep working.
+    ///
+    HD_API
+    HdPluginRenderDelegateUniqueHandle _CreateDelegate(
+        const HdRendererCreateArgsSchema &rendererCreateArgs);
+
+public:
     ///
     /// Clients should use CreateDelegate since this method
     /// will eventually become protected, use CreateRenderDelegateHandle

@@ -34,6 +34,7 @@
 
 #include "pxr/base/gf/matrix4d.h"
 #include "pxr/base/gf/vec4f.h"
+#include "pxr/base/plug/registry.h"
 #include "pxr/base/tf/token.h"
 #include "pxr/base/vt/value.h"
 #include "pxr/imaging/hd/aov.h"
@@ -88,6 +89,17 @@ HydraViewportRenderer::~HydraViewportRenderer() = default;
 
 void HydraViewportRenderer::initialize(QRhiCommandBuffer*)
 {
+    // Hydra's renderer-plugin registry answers from TfType lookups, and those
+    // stay empty until the Plug system has registered every plugInfo.json
+    // plugin's derived types. Touch the registry once, here on the render
+    // thread, so the first engine construction sees HdStormRendererPlugin
+    // instead of "No renderer plugins found!".
+    static const bool pluginsRegistered = [] {
+        PlugRegistry::GetInstance().GetAllPlugins();
+        return true;
+    }();
+    (void)pluginsRegistered;
+
     // NOTE: the scene graph calls initialize() on every sync of the item, not
     // just once. Anything created here must be guarded, or the engines (which
     // capture the raw Hgi* at construction) end up rendering against freed
