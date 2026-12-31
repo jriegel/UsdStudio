@@ -566,6 +566,17 @@ void XformAddCommand::execute()
             "opSuffix to stack repeats of the same type.");
     }
 
+    // A plain translate is authored as a double3 through the schema, mirroring
+    // UsdGeomXformable::AddTranslateOp(); PrimTranslateCommand (which reuses
+    // any plain xformOp:translate op regardless of attribute type) then reads
+    // it back as GfVec3d, so both commands agree on the op they share.
+    const bool plainTranslate = (opType_ == "translate" && opSuffix_.empty());
+    if (plainTranslate)
+    {
+        type = SdfValueTypeNames->Double3;
+        identity = VtValue(GfVec3d(0.0, 0.0, 0.0));
+    }
+
     if (prim.GetAttribute(attrName_))
     {
         throw CommandError::precondition("Prim '" + primPath_.GetAsString() + "' already has '" +
@@ -593,7 +604,18 @@ void XformAddCommand::execute()
     if (hadPreviousOrder_)
         orderAttr.Get(&previousOrder_);
 
-    UsdAttribute opAttr = prim.CreateAttribute(attrName_, type);
+    UsdAttribute opAttr;
+    if (plainTranslate)
+    {
+        // AddTranslateOp() creates the attribute (double3) and appends it to
+        // xformOpOrder, but the value stays unauthored; the identity below
+        // fills that in, so the stage stays renderable.
+        opAttr = xformable.AddTranslateOp();
+    }
+    else
+    {
+        opAttr = prim.CreateAttribute(attrName_, type);
+    }
     if (!opAttr)
     {
         throw CommandError::failed("Could not create attribute '" + attrName_.GetString() + "'.",
@@ -603,21 +625,36 @@ void XformAddCommand::execute()
 
     if (!opAttr.Set(identity))
     {
-        prim.RemoveProperty(attrName_);
+        if (plainTranslate)
+        {
+            // Undo the schema's order append.
+            if (hadPreviousOrder_)
+                orderAttr.Set(previousOrder_);
+            else
+                orderAttr.ClearDefault();
+            prim.RemoveProperty(attrName_);
+        }
+        else
+        {
+            prim.RemoveProperty(attrName_);
+        }
         createdOpAttr_ = false;
         throw CommandError::failed("Could not set the identity value on '" +
                 attrName_.GetString() + "'.",
             "Report this as an internal error.");
     }
 
-    VtTokenArray order = previousOrder_;
-    order.push_back(attrName_);
-    if (!orderAttr.Set(order))
+    if (!plainTranslate)
     {
-        prim.RemoveProperty(attrName_);
-        createdOpAttr_ = false;
-        throw CommandError::failed("Could not update xformOpOrder.",
-            "The stage's edit target may be read-only.");
+        VtTokenArray order = previousOrder_;
+        order.push_back(attrName_);
+        if (!orderAttr.Set(order))
+        {
+            prim.RemoveProperty(attrName_);
+            createdOpAttr_ = false;
+            throw CommandError::failed("Could not update xformOpOrder.",
+                "The stage's edit target may be read-only.");
+        }
     }
 }
 
@@ -655,7 +692,7 @@ std::string XformAddCommand::description() const
 
 namespace
 {
-// The op this command authors: plain double3 translate, no suffix.
+// The op this command authors: plain translate, no suffix.
 constexpr const char* translateOpName = "xformOp:translate";
 } // namespace
 
@@ -714,7 +751,12 @@ void PrimTranslateCommand::execute()
 
     hadPreviousValue_ = op.Get(&previousValue_);
 
-    if (!op.Set(value_))
+    // Route through the non-template UsdAttribute::Set(const VtValue&)
+    // instead of UsdGeomXformOp::Set: the command reuses whatever plain
+    // translate op the prim already carries, which can be a custom point3f
+    // created by XformAddCommand (a double3 would be rejected by
+    // CanRepresent), and the VtValue path composes correctly for either.
+    if (!op.GetAttr().Set(VtValue(value_)))
     {
         throw CommandError::failed("USD refused to set the translate op on '" + path_.GetAsString() + "'.",
             "The prim may be in a read-only layer.");
@@ -749,7 +791,7 @@ void PrimTranslateCommand::undo()
         return;
 
     if (hadPreviousValue_)
-        attr.Set(GfVec3d(previousValue_));
+        attr.Set(VtValue(GfVec3d(previousValue_)));
     else
         attr.ClearDefault();
 }

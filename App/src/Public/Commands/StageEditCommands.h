@@ -180,9 +180,11 @@ private:
 // opType is one of the UsdGeom op names (translate, rotateX/Y/Z, the six
 // rotate*XYZ permutations, rotateOrientation, orient, scale, transform); the
 // attribute is created with its correct type and an identity value so the
-// stage stays renderable. An optional opSuffix stacks a second op of the same
-// kind ("xformOp:translate:suffix"). Undo removes the attribute and restores
-// the previous xformOpOrder.
+// stage stays renderable. A plain translate is authored as a double3 through
+// UsdGeomXformable::AddTranslateOp() so PrimTranslateCommand can read it back
+// as GfVec3d. An optional opSuffix stacks a second op of the same kind
+// ("xformOp:translate:suffix"). Undo removes the attribute and restores the
+// previous xformOpOrder.
 class XformAddCommand : public ICommand
 {
 public:

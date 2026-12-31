@@ -430,7 +430,7 @@ int main()
                                    "attr.get /CliXformHost xformOpOrder",
                                    "xform.add /CliXformHost translate" });
         check(r.code == ExitFailed, "duplicate xform.add exits with the precondition code");
-        check(contains(r.out, "\"typeName\":\"point3f\"") && contains(r.out, "\"value\":[0,0,0]"),
+        check(contains(r.out, "\"typeName\":\"double3\"") && contains(r.out, "\"value\":[0,0,0]"),
               "xform.add creates a typed attribute with the identity value");
         check(contains(r.out, "\"value\":[\"xformOp:translate\"]"),
               "xform.add appends the op to xformOpOrder");
