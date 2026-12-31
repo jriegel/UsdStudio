@@ -147,6 +147,11 @@ int main(int argc, char** argv)
     // --- crumbs stay left-aligned in a wide bar ----------------------------
     wrapper.resize(1000, 120);
     QApplication::processEvents();
+    // Under XWayland the resize event can still be queued when we measure,
+    // so activate the layout explicitly: without it the crumb geometries are
+    // stale (still the ones from the narrow 80 px wrapper) and the check
+    // below fails at random.
+    barPtr->layout()->activate();
     const auto crumbs = barPtr->findChildren<QToolButton*>();
     int rightMost = 0;
     for (auto* button : crumbs)
